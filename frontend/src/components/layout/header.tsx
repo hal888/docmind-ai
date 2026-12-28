@@ -1,96 +1,166 @@
 /**
- * Header Component
+ * 极简顶部导航栏组件（Header）
  *
- * Main navigation header with logo, navigation links, mobile menu,
- * and live backend health indicator.
- *
- * ``useHealth`` drives the colored dot — purely UX, not security gating.
+ * 设计原则：
+ * - 仅保留 3 个核心功能入口（快速体验 / 知识库问答 / 运营与嵌入），让用户一眼看懂产品结构。
+ * - 右侧仅保留服务状态指示灯与中英双语切换，去除冗余下拉菜单与重复 CTA 按钮。
  */
 
 import * as React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Menu,
   X,
-  FileText,
+  Compass,
   MessageSquare,
-  Info,
-  Github,
-  BookOpen,
-  LineChart,
-  ExternalLink,
+  LayoutDashboard,
+  Languages,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { NAV_LINKS, SOCIAL_LINKS } from "@/lib/constants";
 import { useHealth } from "@/hooks/use-health";
-import { ApiNavDropdown } from "@/components/layout/api-nav-dropdown";
-import { joinApiUrl } from "@/lib/constants";
+import { useI18n } from "@/i18n";
 
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
   const location = useLocation();
   const { status } = useHealth();
+  const { t, toggleLocale } = useI18n();
 
   React.useEffect(() => {
-    // Close mobile drawer on route change so navigation always lands cleanly.
     setIsMenuOpen(false);
   }, [location.pathname]);
+
+  const navItems = React.useMemo(
+    () => [
+      { href: "/", label: t.nav.home, icon: Compass },
+      { href: "/chat", label: t.nav.chat, icon: MessageSquare },
+      { href: "/dashboard", label: t.nav.dashboard, icon: LayoutDashboard },
+    ],
+    [t],
+  );
 
   const healthColor =
     status === "connected"
       ? "bg-emerald-400"
       : status === "disconnected"
-        ? "bg-red-400"
-        : "bg-yellow-400 animate-pulse";
+        ? "bg-rose-400"
+        : "bg-amber-400 animate-pulse";
+
+  const healthLabel =
+    status === "connected"
+      ? t.nav.online
+      : status === "disconnected"
+        ? t.nav.offline
+        : t.nav.loading;
 
   return (
-    <motion.header
-      initial={{ y: -36, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.45, ease: "easeOut" }}
-      className="sticky top-0 z-50 backdrop-blur-[2px]"
-    >
-      <div className="max-w-9xl mx-auto px-2 sm:px-6 lg:px-8">
-        <nav className="flex items-center justify-between h-16 sm:h-20">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <motion.div
-              whileHover={{ rotate: 10, scale: 1.1 }}
-              transition={{ type: "spring", stiffness: 400 }}
-            >
-              <img
-                src="/logo.svg"
-                alt="RAG PDF Chat"
-                className="h-8 w-8 sm:h-10 sm:w-10"
-              />
-            </motion.div>
-            <span className="text-lg sm:text-xl font-bold text-white group-hover:text-purple-300 transition-colors">
-              RAG PDF Chat
-            </span>
+    <header className="sticky top-0 z-50 border-b border-[#242a36] bg-[#11141a]/95 backdrop-blur-sm">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <nav className="flex items-center justify-between h-14">
+          {/* 简洁品牌标识 */}
+          <Link to="/" className="flex items-center gap-2.5 group">
+            <img
+              src="/logo.svg"
+              alt={t.brand.fullName}
+              className="h-7 w-7"
+            />
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm sm:text-base font-semibold text-white">
+                {t.brand.name}
+              </span>
+              <span className="hidden sm:inline text-xs text-slate-400">
+                {t.brand.subName}
+              </span>
+            </div>
           </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-8">
-            {NAV_LINKS.map((link) => {
+          {/* 桌面端 3 项核心导航 */}
+          <div className="hidden md:flex items-center gap-1 rounded-lg bg-[#181c25] border border-[#262d3b] p-1">
+            {navItems.map((link) => {
               const isActive = location.pathname === link.href;
-              const iconMap: Record<string, typeof FileText> = {
-                "/": FileText,
-                "/chat": MessageSquare,
-                "/about": Info,
-              };
-              const Icon = iconMap[link.href] ?? FileText;
-
+              const Icon = link.icon;
               return (
                 <Link
                   key={link.href}
                   to={link.href}
                   className={cn(
-                    "flex items-center gap-2 text-sm font-medium transition-colors",
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     isActive
-                      ? "text-sky-300"
-                      : "text-white/80 hover:text-white",
+                      ? "bg-[#2563eb] text-white"
+                      : "text-slate-300 hover:text-white hover:bg-white/5",
+                  )}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {link.label}
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* 右侧：服务状态 + 语言切换 */}
+          <div className="hidden md:flex items-center gap-3">
+            <div
+              className="flex items-center gap-1.5 text-xs text-slate-400"
+              title={`${t.nav.apiStatus}: ${healthLabel}`}
+            >
+              <span className={cn("w-2 h-2 rounded-full", healthColor)} />
+              <span>{healthLabel}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="flex items-center gap-1.5 rounded-md border border-[#2d3545] bg-[#181c25] px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-[#222836] hover:text-white"
+              title={t.nav.switchLangLabel}
+              aria-label={t.nav.switchLangLabel}
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-400" />
+              <span>{t.nav.switchLang}</span>
+            </button>
+          </div>
+
+          {/* 移动端菜单按钮与语言切换 */}
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="flex items-center gap-1 rounded-md border border-[#2d3545] bg-[#181c25] px-2 py-1 text-xs font-medium text-slate-200"
+              aria-label={t.nav.switchLangLabel}
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-400" />
+              <span>{t.nav.switchLang}</span>
+            </button>
+            <button
+              className="p-1.5 text-slate-200 hover:bg-white/10 rounded-md transition-colors"
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            >
+              {isMenuOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      {/* 移动端精简菜单 */}
+      {isMenuOpen && (
+        <div className="md:hidden bg-[#141820] border-t border-[#242a36]">
+          <div className="px-4 py-3 space-y-1.5">
+            {navItems.map((link) => {
+              const isActive = location.pathname === link.href;
+              const Icon = link.icon;
+              return (
+                <Link
+                  key={link.href}
+                  to={link.href}
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-[#2563eb] text-white"
+                      : "text-slate-300 hover:bg-white/5 hover:text-white",
                   )}
                 >
                   <Icon className="w-4 h-4" />
@@ -98,139 +168,15 @@ export function Header() {
                 </Link>
               );
             })}
-
-            <ApiNavDropdown />
-
-            {/* Health dot */}
-            {/* Connection badge is informational; chat requests still handle errors inline. */}
-            <div
-              className="flex items-center gap-1.5 min-w-[86px]"
-              title={`Backend: ${status}`}
-            >
+            <div className="flex items-center gap-2 px-3 pt-2 text-xs text-slate-400">
               <span className={cn("w-2 h-2 rounded-full", healthColor)} />
-              <span className="hidden lg:inline text-xs text-slate-300 w-[44px]">
-                {status === "connected"
-                  ? "Online"
-                  : status === "disconnected"
-                    ? "Offline"
-                    : "Loading"}
-              </span>
+              <span>{healthLabel}</span>
             </div>
-
-            <a
-              href={SOCIAL_LINKS.repository}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-white/80 hover:text-white transition-colors"
-            >
-              <Github className="w-5 h-5" />
-            </a>
-
-            <Button variant="default" size="sm" withShine asChild>
-              <Link to="/chat">Start Chatting</Link>
-            </Button>
           </div>
-
-          {/* Mobile Menu Button */}
-          <button
-            className="md:hidden p-2 text-white hover:bg-white/10 rounded-lg transition-colors"
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-          >
-            {isMenuOpen ? (
-              <X className="w-6 h-6" />
-            ) : (
-              <Menu className="w-6 h-6" />
-            )}
-          </button>
-        </nav>
-      </div>
-
-      {/* Mobile Menu */}
-      <AnimatePresence>
-        {isMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.3 }}
-            className="md:hidden bg-slate-900/95 backdrop-blur-lg border-b border-white/10"
-          >
-            <div className="px-4 py-4 space-y-3">
-              {NAV_LINKS.map((link) => {
-                const isActive = location.pathname === link.href;
-                const mobileIconMap: Record<string, typeof FileText> = {
-                  "/": FileText,
-                  "/chat": MessageSquare,
-                  "/about": Info,
-                };
-                const Icon = mobileIconMap[link.href] ?? FileText;
-
-                return (
-                  <Link
-                    key={link.href}
-                    to={link.href}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors",
-                      isActive
-                        ? "bg-purple-500/20 text-purple-400"
-                        : "text-white/90 hover:bg-white/10 hover:text-white",
-                    )}
-                  >
-                    <Icon className="w-5 h-5" />
-                    {link.label}
-                  </Link>
-                );
-              })}
-
-              <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white/40">
-                API
-              </div>
-              <a
-                href={joinApiUrl("/docs")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-white/90 hover:bg-white/10"
-              >
-                <BookOpen className="w-5 h-5 text-sky-300" />
-                API Docs
-                <ExternalLink className="w-4 h-4 ml-auto text-white/40" />
-              </a>
-              <Link
-                to="/api-status"
-                className={cn(
-                  "flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors",
-                  location.pathname === "/api-status"
-                    ? "bg-purple-500/20 text-purple-400"
-                    : "text-white/90 hover:bg-white/10 hover:text-white",
-                )}
-              >
-                <LineChart className="w-5 h-5 text-emerald-300" />
-                API Status
-              </Link>
-
-              {/* Health status in mobile menu */}
-              <div className="flex items-center gap-2 px-4 py-2">
-                <span className={cn("w-2 h-2 rounded-full", healthColor)} />
-                <span className="text-xs text-white/90">
-                  Backend{" "}
-                  {status === "connected"
-                    ? "online"
-                    : status === "disconnected"
-                      ? "offline"
-                      : "checking..."}
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-white/10">
-                <Button variant="default" className="w-full" withShine asChild>
-                  <Link to="/chat">Start Chatting</Link>
-                </Button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.header>
+        </div>
+      )}
+    </header>
   );
 }
+
+export default Header;

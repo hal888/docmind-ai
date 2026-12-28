@@ -1,5 +1,5 @@
 {
-  "name": "rag-pdf-chat",
+  "name": "docmind-ai",
   "private": true,
   "scripts": {
     "check": "npm run check:frontend && npm run check:backend",

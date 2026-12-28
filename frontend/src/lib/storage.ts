@@ -25,6 +25,7 @@ const LS_KEYS = {
   SELECTED_MODEL: `${LS_PREFIX}selectedModel`,
   INCLUDE_SOURCES: `${LS_PREFIX}includeSources`,
   STREAMING_ENABLED: `${LS_PREFIX}streamingEnabled`,
+  RETRIEVAL_MODE: `${LS_PREFIX}retrievalMode`,
   LAST_PDF_NAME: `${LS_PREFIX}lastPdfName`,
   DISMISSED_LOCAL_BANNER: `${LS_PREFIX}dismissedLocalBanner`,
 } as const;

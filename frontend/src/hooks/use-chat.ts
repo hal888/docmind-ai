@@ -1,36 +1,42 @@
 /**
- * useChat Hook
+ * useChat Hook（多文档混合检索 + 可视化溯源 + 7-Agent 调试追踪）
  *
- * Custom hook for managing chat state and operations.
- * Supports both standard JSON and SSE streaming responses.
- *
- * Usage:
- * const { chatHistory, isLoading, sendMessage, clearHistory } = useChat();
- *
- * Implementation note: ``sendMessageStreaming`` owns an ``AbortController`` in
- * ``abortRef`` so the UI can cancel in-flight SSE when the user navigates away
- * or hits Stop.
+ * 职责：
+ * - 统一管理对话历史、加载态、流式缓存与中断控制（AbortController + streamGenerationRef）。
+ * - 透传 `retrievalMode`（hybrid / vector / bm25）与 `docIds` 文档过滤参数。
+ * - 将后端返回的 `source_details` 与 `pipeline_trace` 持久化至 ChatEntry。
  */
 
 import * as React from "react";
 import { api, ApiError, streamQuestion } from "@/lib/api";
 import { createChatEntry } from "@/lib/chat-history";
-import type { ChatEntry } from "@/types";
+import type { ChatEntry, RetrievalMode } from "@/types";
 
 interface ChatState {
   chatHistory: ChatEntry[];
   isLoading: boolean;
   error: string | null;
-  /** Partially received answer while streaming */
+  /** 流式接收中的实时文本缓冲 */
   streamingAnswer: string | null;
 }
 
 interface UseChatReturn extends ChatState {
-  sendMessage: (message: string, model?: string, includeSources?: boolean) => Promise<void>;
-  sendMessageStreaming: (message: string, model?: string, includeSources?: boolean) => void;
+  sendMessage: (
+    message: string,
+    model?: string,
+    includeSources?: boolean,
+    retrievalMode?: RetrievalMode,
+    docIds?: string[],
+  ) => Promise<void>;
+  sendMessageStreaming: (
+    message: string,
+    model?: string,
+    includeSources?: boolean,
+    retrievalMode?: RetrievalMode,
+    docIds?: string[],
+  ) => void;
   clearHistory: () => void;
   cancelStream: () => void;
-  /** Replace the entire chat history (e.g. restore from IndexedDB) */
   setChatHistory: (entries: ChatEntry[]) => void;
 }
 
@@ -44,23 +50,45 @@ const initialState: ChatState = {
 export function useChat(): UseChatReturn {
   const [state, setState] = React.useState<ChatState>(initialState);
   const abortRef = React.useRef<AbortController | null>(null);
-  /** Ignores stale onToken/onDone after abort or a newer stream starts */
+  /** 防止旧流取消后残留回调覆盖最新对话 */
   const streamGenerationRef = React.useRef(0);
 
-  /** Standard JSON request */
+  /** 标准 JSON 问答请求 */
   const sendMessage = React.useCallback(
-    async (message: string, model?: string, includeSources?: boolean) => {
-      // Optimistically flip loading so input/toolbar can react immediately.
+    async (
+      message: string,
+      model?: string,
+      includeSources?: boolean,
+      retrievalMode: RetrievalMode = "hybrid",
+      docIds?: string[],
+    ) => {
       setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
       try {
-        const response = await api.askQuestion(message, model, includeSources);
+        const response = await api.askQuestion(
+          message,
+          model,
+          includeSources,
+          retrievalMode,
+          docIds,
+        );
 
         const newEntry = createChatEntry({
           question: message,
           answer: response.answer,
           sources: response.sources,
+          sourceDetails: response.source_details,
+          pipelineTrace: response.pipeline_trace,
           modelUsed: response.model_used,
+          retrievalMs: response.retrieval_ms,
+          promptTokens: response.prompt_tokens,
+          completionTokens: response.completion_tokens,
+          totalTokens: response.total_tokens,
+          estimatedCostUsd: response.estimated_cost_usd,
+          maxSimilarity: response.max_similarity,
+          lowConfidence: response.low_confidence,
+          needsHumanHandoff: response.needs_human_handoff,
+          handoffReason: response.handoff_reason,
         });
 
         setState((prev) => ({
@@ -81,14 +109,18 @@ export function useChat(): UseChatReturn {
     [],
   );
 
-  /** SSE streaming request */
+  /** SSE 流式问答请求 */
   const sendMessageStreaming = React.useCallback(
-    (message: string, model?: string, includeSources?: boolean) => {
-      // Cancel any in-flight SSE before starting a new turn (prevents overlapping streams).
+    (
+      message: string,
+      model?: string,
+      includeSources?: boolean,
+      retrievalMode: RetrievalMode = "hybrid",
+      docIds?: string[],
+    ) => {
       abortRef.current?.abort();
       const streamId = ++streamGenerationRef.current;
 
-      // Streaming starts with an empty assistant buffer that grows token-by-token.
       setState((prev) => ({
         ...prev,
         isLoading: true,
@@ -100,7 +132,13 @@ export function useChat(): UseChatReturn {
       let accumulated = "";
 
       const controller = streamQuestion(
-        { question: message, model, include_sources: includeSources },
+        {
+          question: message,
+          model,
+          include_sources: includeSources,
+          retrieval_mode: retrievalMode,
+          doc_ids: docIds && docIds.length > 0 ? docIds : undefined,
+        },
         {
           onToken(text) {
             if (streamId !== streamGenerationRef.current) return;
@@ -109,13 +147,22 @@ export function useChat(): UseChatReturn {
           },
           onDone(meta) {
             if (streamId !== streamGenerationRef.current) return;
-            // Persist final transcript only when stream completes, so history
-            // does not contain partial assistant messages.
             const entry = createChatEntry({
               question: questionRef,
               answer: accumulated,
               sources: meta.sources,
+              sourceDetails: meta.source_details,
+              pipelineTrace: meta.pipeline_trace,
               modelUsed: meta.model_used,
+              retrievalMs: meta.retrieval_ms,
+              promptTokens: meta.prompt_tokens,
+              completionTokens: meta.completion_tokens,
+              totalTokens: meta.total_tokens,
+              estimatedCostUsd: meta.estimated_cost_usd,
+              maxSimilarity: meta.max_similarity,
+              lowConfidence: meta.low_confidence,
+              needsHumanHandoff: meta.needs_human_handoff,
+              handoffReason: meta.handoff_reason,
             });
             setState((prev) => ({
               ...prev,
@@ -142,7 +189,6 @@ export function useChat(): UseChatReturn {
   );
 
   const cancelStream = React.useCallback(() => {
-    // Abort fetch reader first, then normalize UI state.
     abortRef.current?.abort();
     streamGenerationRef.current += 1;
     setState((prev) => ({

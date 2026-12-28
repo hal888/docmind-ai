@@ -19,24 +19,23 @@ import { cn } from "@/lib/utils";
 
 // Badge variant styles
 const badgeVariants = cva(
-  // Base styles
-  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors",
   {
     variants: {
       variant: {
-        default: "bg-purple-500/20 text-purple-300 border border-purple-500/30",
-        secondary: "bg-slate-500/20 text-white/90 border border-slate-500/30",
+        default: "bg-blue-500/15 text-blue-300 border border-blue-500/25",
+        secondary: "bg-[#222836] text-slate-300 border border-[#323a4b]",
         success:
-          "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
-        warning: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
-        destructive: "bg-red-500/20 text-red-300 border border-red-500/30",
-        outline: "bg-transparent text-white border border-white/30",
-        info: "bg-sky-500/20 text-sky-300 border border-sky-500/30",
+          "bg-emerald-500/15 text-emerald-300 border border-emerald-500/25",
+        warning: "bg-amber-500/15 text-amber-300 border border-amber-500/25",
+        destructive: "bg-rose-500/15 text-rose-300 border border-rose-500/25",
+        outline: "bg-transparent text-slate-200 border border-[#333c4d]",
+        info: "bg-sky-500/15 text-sky-300 border border-sky-500/25",
       },
       size: {
-        default: "px-3 py-1 text-xs",
+        default: "px-2.5 py-0.5 text-xs",
         sm: "px-2 py-0.5 text-[10px]",
-        lg: "px-4 py-1.5 text-sm",
+        lg: "px-3 py-1 text-sm",
       },
     },
     defaultVariants: {

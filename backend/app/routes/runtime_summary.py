@@ -22,6 +22,8 @@ router = APIRouter(tags=["API"])
 
 _PROVIDER_LABELS: dict[str, str] = {
     "openrouter": "OpenRouter",
+    "deepseek": "DeepSeek",
+    "claude": "Anthropic Claude",
     "groq": "Groq",
     "openai": "OpenAI",
     "gemini": "Google Gemini",

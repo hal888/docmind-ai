@@ -27,6 +27,8 @@ export interface ModelSelectorProps {
 
 const providerColor: Record<string, string> = {
   openrouter: "text-blue-400",
+  deepseek: "text-indigo-400",
+  claude: "text-amber-400",
   groq: "text-orange-400",
   openai: "text-green-400",
   gemini: "text-cyan-400",

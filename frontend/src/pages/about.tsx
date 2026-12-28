@@ -1,16 +1,12 @@
 /**
- * About Page
+ * 架构介绍页（AboutPage）
  *
- * Detailed information about the project architecture, the multi-agent
- * pipeline, and the technologies used.
- *
- * Mostly static educational JSX — good place for readers to understand design decisions.
+ * 完整支持中英双语，展示 DocMind AI / 智析知识库 的六大核心技术亮点与 GitHub 仓库入口。
  */
 
 import * as React from "react";
 import { motion, useInView } from "framer-motion";
 import {
-  GitBranch,
   Layers,
   Shield,
   Cpu,
@@ -23,46 +19,9 @@ import { PageWrapper, SectionWrapper } from "@/components/layout/page-wrapper";
 import { CTASection } from "@/components/sections";
 import { GlassCard, GlassCardContent } from "@/components/ui/glass-card";
 import { Badge } from "@/components/ui/badge";
-import { APP_CONFIG, SOCIAL_LINKS } from "@/lib/constants";
+import { useI18n } from "@/i18n";
 
-const architectureHighlights = [
-  {
-    icon: Layers,
-    title: "7-Agent Pipeline",
-    description:
-      "Every question flows through Extractor, Analyzer, Preprocessor, Optimizer, Synthesizer, Validator, and Assembler agents for production-grade reliability.",
-  },
-  {
-    icon: Globe,
-    title: "Multi-Provider Fallback",
-    description:
-      "Automatically switches between OpenRouter, Groq, and OpenAI when a provider is unavailable, ensuring maximum uptime.",
-  },
-  {
-    icon: Database,
-    title: "FAISS Vector Store",
-    description:
-      "Facebook AI Similarity Search enables sub-millisecond retrieval across millions of document chunks.",
-  },
-  {
-    icon: Shield,
-    title: "Validation Layer",
-    description:
-      "The Validator agent checks every generated answer for length, coherence, and uncertainty before it reaches the user.",
-  },
-  {
-    icon: Code2,
-    title: "TypeScript + FastAPI",
-    description:
-      "End-to-end type safety from the React frontend through Pydantic models in the Python backend.",
-  },
-  {
-    icon: Cpu,
-    title: "Docker Ready",
-    description:
-      "Production Dockerfile with non-root user, health checks, and layer-cached dependency installation.",
-  },
-];
+const highlightIcons = [Database, Layers, Shield, Cpu, Globe, Code2];
 
 const highlightIconGradients = [
   "from-blue-500 to-cyan-500",
@@ -77,20 +36,14 @@ const aboutShellReveal = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: {
-      duration: 0.78,
-      ease: [0.42, 0, 0.58, 1],
-    },
+    transition: { duration: 0.78, ease: [0.42, 0, 0.58, 1] },
   },
 };
 
 const aboutHeaderStagger = {
   hidden: {},
   visible: {
-    transition: {
-      delayChildren: 0.22,
-      staggerChildren: 0.08,
-    },
+    transition: { delayChildren: 0.22, staggerChildren: 0.08 },
   },
 };
 
@@ -98,10 +51,7 @@ const aboutLineFade = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: {
-      duration: 0.72,
-      ease: [0.42, 0, 0.58, 1],
-    },
+    transition: { duration: 0.72, ease: [0.42, 0, 0.58, 1] },
   },
 };
 
@@ -109,57 +59,22 @@ const highlightCardVariants = {
   hidden: (index: number) => ({
     opacity: 1,
     y: 18,
-    transition: {
-      duration: 0.38,
-      delay: index * 0.06,
-      ease: [0.22, 1, 0.36, 1],
-    },
+    transition: { duration: 0.38, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] },
   }),
   visible: (index: number) => ({
     opacity: 1,
     y: 0,
-    transition: {
-      duration: 0.62,
-      delay: index * 0.1,
-      ease: [0.22, 1, 0.36, 1],
-    },
+    transition: { duration: 0.62, delay: index * 0.1, ease: [0.22, 1, 0.36, 1] },
   }),
 };
 
-const highlightContentStagger = {
-  hidden: {},
-  visible: {
-    transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.12,
-    },
-  },
-};
-
-const highlightRowReveal = {
-  hidden: {
-    opacity: 1,
-    x: -14,
-    y: 6,
-    clipPath: "inset(0 100% 0 0)",
-  },
-  visible: {
-    opacity: 1,
-    x: 0,
-    y: 0,
-    clipPath: "inset(0 0% 0 0)",
-    transition: {
-      duration: 0.56,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  },
-};
-
 function ArchitectureCard({
-  item,
+  title,
+  description,
   index,
 }: {
-  item: (typeof architectureHighlights)[number];
+  title: string;
+  description: string;
   index: number;
 }) {
   const cardRef = React.useRef<HTMLDivElement | null>(null);
@@ -169,6 +84,7 @@ function ArchitectureCard({
     margin: "0px 0px -8% 0px",
   });
 
+  const Icon = highlightIcons[index % highlightIcons.length];
   const iconGradient =
     highlightIconGradients[index % highlightIconGradients.length];
 
@@ -183,39 +99,17 @@ function ArchitectureCard({
     >
       <GlassCard variant="hover" padding="lg" className="h-full">
         <GlassCardContent>
-          <motion.div
-            variants={highlightContentStagger}
-            initial="hidden"
-            animate={isInView ? "visible" : "hidden"}
-          >
-            <motion.div
-              variants={highlightRowReveal}
-              className="mb-5 w-fit"
-              whileHover={{ rotate: 4, scale: 1.06 }}
-              transition={{ type: "spring", stiffness: 320 }}
+          <div className="mb-5 w-fit">
+            <div
+              className={`w-12 h-12 rounded-xl bg-gradient-to-br ${iconGradient} p-[1px] shadow-lg shadow-black/25`}
             >
-              <div
-                className={`w-12 h-12 rounded-xl bg-gradient-to-br ${iconGradient} p-[1px] shadow-lg shadow-black/25`}
-              >
-                <div className="flex h-full w-full items-center justify-center rounded-[11px] border border-white/10 bg-slate-950/80 backdrop-blur-sm">
-                  <item.icon className="w-6 h-6 text-white" />
-                </div>
+              <div className="flex h-full w-full items-center justify-center rounded-[11px] border border-white/10 bg-slate-950/80 backdrop-blur-sm">
+                <Icon className="w-6 h-6 text-white" />
               </div>
-            </motion.div>
-
-            <motion.h3
-              variants={highlightRowReveal}
-              className="mb-2 text-lg font-semibold text-white"
-            >
-              {item.title}
-            </motion.h3>
-            <motion.p
-              variants={highlightRowReveal}
-              className="text-sm leading-relaxed text-white/90"
-            >
-              {item.description}
-            </motion.p>
-          </motion.div>
+            </div>
+          </div>
+          <h3 className="mb-2 text-lg font-semibold text-white">{title}</h3>
+          <p className="text-sm leading-relaxed text-white/90">{description}</p>
         </GlassCardContent>
       </GlassCard>
     </motion.div>
@@ -223,24 +117,19 @@ function ArchitectureCard({
 }
 
 export function AboutPage() {
+  const { t } = useI18n();
   const headerRef = React.useRef<HTMLDivElement | null>(null);
-  const sourceRef = React.useRef<HTMLDivElement | null>(null);
 
   const headerInView = useInView(headerRef, {
     once: false,
     amount: 0.25,
     margin: "0px 0px 14% 0px",
   });
-  const sourceInView = useInView(sourceRef, {
-    once: false,
-    amount: 0.32,
-    margin: "0px 0px -12% 0px",
-  });
 
   return (
     <PageWrapper showBackground showFooter className="w-full overflow-x-clip">
       <SectionWrapper>
-        {/* Header */}
+        {/* 标题区 */}
         <div ref={headerRef} className="mx-auto mb-16 max-w-5xl">
           <motion.div
             variants={aboutShellReveal}
@@ -267,23 +156,21 @@ export function AboutPage() {
                       className="mb-4"
                       icon={<BookOpen className="w-3 h-3" />}
                     >
-                      Project Deep Dive
+                      {t.about.badge}
                     </Badge>
                   </motion.div>
                   <motion.h1
                     variants={aboutLineFade}
                     className="heading-1 mb-6 text-white"
                   >
-                    About{" "}
-                    <span className="gradient-text">{APP_CONFIG.name}</span>
+                    {t.about.titlePrefix}{" "}
+                    <span className="gradient-text">{t.brand.fullName}</span>
                   </motion.h1>
                   <motion.p
                     variants={aboutLineFade}
                     className="body-large mx-auto max-w-3xl"
                   >
-                    An open-source showcase of Retrieval Augmented Generation
-                    built with a real-world multi-agent pipeline, multi-model
-                    support, and a production-ready deployment setup.
+                    {t.about.subtitle}
                   </motion.p>
                 </motion.div>
               </GlassCardContent>
@@ -291,63 +178,16 @@ export function AboutPage() {
           </motion.div>
         </div>
 
-        {/* Architecture Highlights */}
+        {/* 六大架构亮点 */}
         <div className="mb-10 grid grid-cols-1 gap-4 px-1 sm:mb-12 sm:gap-6 sm:px-0 md:grid-cols-2 xl:mb-16 lg:grid-cols-3">
-          {architectureHighlights.map((item, index) => (
-            <ArchitectureCard key={item.title} item={item} index={index} />
+          {t.about.highlights.map((item, index) => (
+            <ArchitectureCard
+              key={item.title}
+              title={item.title}
+              description={item.description}
+              index={index}
+            />
           ))}
-        </div>
-
-        {/* Source link */}
-        <div ref={sourceRef} className="mx-auto max-w-4xl">
-          <motion.div
-            variants={aboutShellReveal}
-            initial="hidden"
-            animate={sourceInView ? "visible" : "hidden"}
-            className="rounded-[28px] shadow-glass-lg shadow-purple-500/25"
-          >
-            <GlassCard
-              variant="default"
-              radius="lg"
-              padding="lg"
-              className="border-white/15 !shadow-none text-center"
-            >
-              <GlassCardContent>
-                <motion.div
-                  variants={aboutHeaderStagger}
-                  initial="hidden"
-                  animate={sourceInView ? "visible" : "hidden"}
-                >
-                  <motion.div variants={aboutLineFade}>
-                    <GitBranch className="mx-auto mb-4 h-8 w-8 text-purple-400" />
-                  </motion.div>
-                  <motion.h2
-                    variants={aboutLineFade}
-                    className="mb-2 text-xl font-semibold text-white"
-                  >
-                    Open Source
-                  </motion.h2>
-                  <motion.p
-                    variants={aboutLineFade}
-                    className="mx-auto mb-4 max-w-md text-sm text-white/90"
-                  >
-                    Explore the full source code, file an issue, or contribute
-                    on GitHub.
-                  </motion.p>
-                  <motion.a
-                    variants={aboutLineFade}
-                    href={SOCIAL_LINKS.github}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-500/30 transition-all hover:scale-105 hover:shadow-purple-500/50"
-                  >
-                    <GitBranch className="w-4 h-4" />
-                    View on GitHub
-                  </motion.a>
-                </motion.div>
-              </GlassCardContent>
-            </GlassCard>
-          </motion.div>
         </div>
       </SectionWrapper>
 

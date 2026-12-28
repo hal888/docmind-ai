@@ -13,7 +13,6 @@ export * from "./badge";
 export * from "./glass-card";
 export * from "./input";
 export * from "./textarea";
-export * from "./safe-image";
 export * from "./scroll-reveal";
 export * from "./spinner";
 export * from "./dropdown-menu";

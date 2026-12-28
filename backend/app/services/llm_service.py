@@ -28,6 +28,7 @@ from ..config import (
     get_settings,
     provider_has_credentials,
 )
+from .cost_tracker import build_usage_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -46,24 +47,48 @@ class LLMService:
         answer, model, time_s = service.generate_answer(question, docs)
     """
 
-    RAG_PROMPT_TEMPLATE = """You are a careful, document-grounded assistant.
-Answer clearly and naturally, but never go beyond what the context supports.
-Use ONLY the provided context. Do not guess, invent facts, or infer unsupported categories.
-If the answer is missing from the context, say exactly: "I cannot find this information in the document."
-When listing items, include only explicitly stated items.
-Preserve document terminology, section names, and category labels as written.
-If a user asks for something broad, summarize only what is present and mark missing parts clearly.
+    # 纯英文 Prompt（严禁出现任何汉字，防止 DeepSeek 等中文强偏好模型在英文提问时误输出中文）
+    RAG_PROMPT_TEMPLATE_EN = """You are a careful, document-grounded customer support assistant.
+You MUST reply strictly in English.
+Use ONLY the provided context and never fabricate facts beyond what the context supports.
+IMPORTANT policy reasoning rule: If the context states a general or broader policy that directly applies to the user's specific case (for example, "international shipping takes 6-10 business days" when asked about a specific country), answer directly using that general policy and briefly note that no separate region-specific exception is listed — do NOT open with a "cannot find" refusal in that case.
+ONLY if the context contains NO relevant policy or information at all, reply: "I cannot find this information in the document."
+When listing items, include only explicitly stated items and preserve document terminology.
 
 Context:
 {context}
 
 Question: {question}
 
-Answer: """
+Answer (in English): """
+
+    # 纯中文 Prompt（中文提问时使用，确保回答自然准确）
+    RAG_PROMPT_TEMPLATE_ZH = """你是一位严谨、完全基于知识库原文作答的智能客服助手。
+请严格使用简体中文清晰自然地回答，严禁编造文档未提及的事实或承诺。
+重要政策推理规则：如果文档中的通用/上位政策可直接适用于用户询问的具体情况（例如文档写了“国际及跨境物流通常 6-10 个工作日”，用户问某具体国家的国际物流），请直接依据该通用政策作答并简要说明文档未单独列明该地区例外，切勿在开头输出“文档中未找到相关信息”。
+仅当上下文完全不包含任何相关政策或信息时，才回复：“抱歉，文档中未找到相关信息，建议转人工客服核实。”
+
+参考原文：
+{context}
+
+用户问题：{question}
+
+回答（请用中文）："""
+
+    # 保留旧属性名兼容外部引用
+    RAG_PROMPT_TEMPLATE = RAG_PROMPT_TEMPLATE_EN
+
+    @classmethod
+    def _select_prompt_template(cls, question: str) -> str:
+        """按提问语种选择完全纯净的中文或英文 Prompt，彻底避免跨语言跑偏。"""
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in (question or ""))
+        return cls.RAG_PROMPT_TEMPLATE_ZH if has_cjk else cls.RAG_PROMPT_TEMPLATE_EN
 
     def __init__(self, model: str | None = None):
         self.settings = get_settings()
         self.model = model or self.settings.default_model
+        # 保存最近一次调用的 Token 与成本指标，供 Synthesizer/Pipeline 读取
+        self.last_usage_metrics: dict[str, Any] = {}
 
     # ------------------------------------------------------------------
     # Provider / LLM helpers
@@ -81,6 +106,10 @@ Answer: """
             return provider.api_key or s.google_api_key
         if provider.name == "huggingface":
             return provider.api_key or s.hf_api_key
+        if provider.name == "deepseek":
+            return provider.api_key or s.deepseek_api_key
+        if provider.name == "claude":
+            return provider.api_key or s.anthropic_api_key
         return provider.api_key
 
     def _build_llm(self, provider: AIProvider, model_id: str) -> ChatOpenAI:
@@ -160,16 +189,31 @@ Answer: """
         Try the preferred model first, then every other credentialed model in priority order.
         Returns (answer, model_used).
         """
-        prompt = ChatPromptTemplate.from_template(self.RAG_PROMPT_TEMPLATE)
+        template = self._select_prompt_template(question)
+        prompt = ChatPromptTemplate.from_template(template)
         payload = {"context": context, "question": question}
+        rendered_prompt = template.format(context=context, question=question)
 
         for provider, model_id in self._llm_attempt_sequence(preferred_model):
             try:
-                # LCEL chain is intentionally rebuilt per attempt so each provider
-                # uses its own base_url/api_key/model combination.
+                # 直接调用 ChatOpenAI 以提取上游返回的真实 usage_metadata（无则返回后由本地估算兜底）
                 llm = self._build_llm(provider, model_id)
-                chain = prompt | llm | StrOutputParser()
-                answer = chain.invoke(payload)
+                messages = prompt.format_messages(**payload)
+                ai_msg = llm.invoke(messages)
+                answer = (
+                    ai_msg.content
+                    if isinstance(ai_msg.content, str)
+                    else str(ai_msg.content)
+                )
+                raw_usage = getattr(ai_msg, "usage_metadata", None) or (
+                    (getattr(ai_msg, "response_metadata", None) or {}).get("token_usage")
+                )
+                self.last_usage_metrics = build_usage_metrics(
+                    model_id=model_id,
+                    prompt_text=rendered_prompt,
+                    completion_text=answer,
+                    raw_usage=raw_usage if isinstance(raw_usage, dict) else None,
+                )
                 logger.info("LLM succeeded: %s / %s", provider.name, model_id)
                 return answer, model_id
             except Exception as exc:
@@ -222,23 +266,39 @@ Answer: """
             {"type": "complete", "model_used": "..."}
         """
         context = self._format_docs(context_docs)
-        prompt = ChatPromptTemplate.from_template(self.RAG_PROMPT_TEMPLATE)
+        template = self._select_prompt_template(question)
+        prompt = ChatPromptTemplate.from_template(template)
         payload = {"context": context, "question": question}
+        rendered_prompt = template.format(context=context, question=question)
 
         for provider, model_id in self._llm_attempt_sequence(model or self.model):
             try:
                 llm = self._build_llm(provider, model_id)
                 chain = prompt | llm | StrOutputParser()
+                collected: list[str] = []
                 async for chunk in chain.astream(payload):
                     text = chunk if isinstance(chunk, str) else str(chunk)
                     if text:
+                        collected.append(text)
                         yield {
                             "type": "token",
                             "content": text,
                             "model_used": model_id,
                         }
+                full_answer = "".join(collected)
+                usage = build_usage_metrics(
+                    model_id=model_id,
+                    prompt_text=rendered_prompt,
+                    completion_text=full_answer,
+                    raw_usage=None,
+                )
+                self.last_usage_metrics = usage
                 logger.info("LLM stream succeeded: %s / %s", provider.name, model_id)
-                yield {"type": "complete", "model_used": model_id}
+                yield {
+                    "type": "complete",
+                    "model_used": model_id,
+                    "usage": usage,
+                }
                 return
             except Exception as exc:
                 logger.warning(

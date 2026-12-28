@@ -2,7 +2,8 @@ MIT License
 
 SPDX-License-Identifier: MIT
 
-Copyright (c) 2026 Arnob Mahmud
+Copyright (c) 2026 Arnob Mahmud (Original open-source foundation)
+Copyright (c) 2026 hal888 (DocMind AI — Multi-Document Knowledge Base, Hybrid BM25+FAISS Retrieval, Visual Citations, Pipeline Trace & Bilingual i18n)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24,8 +25,4 @@ SOFTWARE.
 
 ---
 
-This is an open-source project. Feel free to use, enhance, and extend this project
-to the next level. Contributions, improvements, and forks are welcome!
-
-Portfolio: https://www.arnobmahmud.com/
-GitHub: https://github.com/arnobt78
+GitHub: https://github.com/hal888/docmind-ai

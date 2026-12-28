@@ -4,8 +4,13 @@ Thin embedding clients for providers where LangChain OpenAIEmbeddings mismatches
 
 from __future__ import annotations
 
+import hashlib
+import math
+
 import httpx
 from langchain_core.embeddings import Embeddings
+
+from .hybrid_retriever import tokenize_multilingual
 
 _BATCH = 32
 
@@ -132,3 +137,39 @@ class GeminiEmbeddings(Embeddings):
         if not vals:
             raise ValueError("Gemini embedContent: missing values")
         return list(vals)
+
+
+class LocalHashEmbeddings(Embeddings):
+    """
+    零联网纯本地确定性哈希向量器（384 维 L2 归一化）。
+
+    用途：当所有云端 Embedding 不可用且本地 HuggingFace 模型无法联网下载时，
+    作为最终离线兜底方案，毫秒级完成中英文文档索引构建并与 BM25 混合检索协同工作。
+    """
+
+    def __init__(self, dim: int = 384) -> None:
+        self.dim = dim
+
+    def _embed_one(self, text: str) -> list[float]:
+        vec = [0.0] * self.dim
+        tokens = tokenize_multilingual(text or "")
+        if not tokens:
+            vec[0] = 1.0
+            return vec
+
+        for tok in tokens:
+            digest = hashlib.blake2b(tok.encode("utf-8"), digest_size=8).digest()
+            idx = int.from_bytes(digest[:4], "little") % self.dim
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            vec[idx] += sign
+
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm > 0:
+            vec = [v / norm for v in vec]
+        return vec
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed_one(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed_one(text)

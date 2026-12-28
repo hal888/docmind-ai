@@ -9,11 +9,14 @@ an *optimized prompt payload* for the Synthesizer.  Responsibilities:
 - Truncates the combined context to fit within a safe token budget.
 """
 
+import re
 from typing import Any
 
 from langchain_core.documents import Document
 
 from .base_agent import BaseAgent
+
+_DIGITS_RE = re.compile(r"\d+")
 
 # Rough chars-per-token ratio for English text (conservative).
 _CHARS_PER_TOKEN = 4
@@ -43,12 +46,23 @@ class OptimizerAgent(BaseAgent):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _relevance_score(doc: Document) -> float:
-        """Higher is better.  Prefer chunks earlier in the document and
-        chunks that are longer (more likely to contain full paragraphs)."""
-        page = doc.metadata.get("page", 999)
+    def _parse_page_number(raw_page: Any) -> int:
+        """安全解析页码（兼容整数页码与 CSV 的 'Row 1' 等字符串页码）。"""
+        if isinstance(raw_page, (int, float)):
+            return int(raw_page)
+        if isinstance(raw_page, str):
+            m = _DIGITS_RE.search(raw_page)
+            if m:
+                return int(m.group(0))
+        return 999
+
+    @classmethod
+    def _relevance_score(cls, doc: Document) -> float:
+        """Higher is better. 优先按 RRF 检索得分排序，其次结合内容完整度与页码位置。"""
+        rrf_score = float(doc.metadata.get("rrf_score") or 0.0)
+        page = cls._parse_page_number(doc.metadata.get("page", 999))
         length_bonus = min(len(doc.page_content) / 1000.0, 1.0)
-        return length_bonus - (page * 0.001)
+        return (rrf_score * 100.0) + length_bonus - (page * 0.001)
 
     def _fit_budget(self, docs: list[Document]) -> list[Document]:
         """Drop trailing chunks once the char budget is exceeded."""

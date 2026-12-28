@@ -16,6 +16,65 @@ export interface ChatMessage {
   timestamp: Date;
 }
 
+export type RetrievalMode = "hybrid" | "vector" | "bm25";
+
+export interface SourceDetail {
+  doc_id: string;
+  file_name: string;
+  page: string;
+  snippet: string;
+  full_content?: string;
+  rrf_score?: number | null;
+  vector_score?: number | null;
+  bm25_score?: number | null;
+  retrieval_source: string;
+}
+
+export interface PipelineTraceStep {
+  agent: string;
+  success: boolean;
+  duration_ms: number;
+  summary: string;
+}
+
+export interface PipelineTrace {
+  retrieval_mode: string;
+  model_used?: string | null;
+  total_ms: number;
+  retrieval_ms?: number;
+  retrieved_chunks: number;
+  filtered_chunks: number;
+  optimized_chunks: number;
+  validation_passed: boolean;
+  is_uncertain: boolean;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  estimated_cost_usd?: number;
+  max_similarity?: number | null;
+  low_confidence?: boolean;
+  needs_human_handoff?: boolean;
+  handoff_reason?: string | null;
+  steps: PipelineTraceStep[];
+}
+
+export interface DocumentItem {
+  doc_id: string;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  total_pages: number;
+  chunks_count: number;
+  status?: string;
+  uploaded_at: string;
+}
+
+export interface DocumentsListResponse {
+  documents: DocumentItem[];
+  total_documents: number;
+  total_chunks: number;
+}
+
 export interface ChatEntry {
   /** Stable id for React keys and session export; optional on legacy IndexedDB rows */
   id?: string;
@@ -23,7 +82,18 @@ export interface ChatEntry {
   answer: string;
   timestamp?: Date;
   sources?: string[];
+  sourceDetails?: SourceDetail[];
+  pipelineTrace?: PipelineTrace;
   modelUsed?: string;
+  retrievalMs?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+  maxSimilarity?: number | null;
+  lowConfidence?: boolean;
+  needsHumanHandoff?: boolean;
+  handoffReason?: string | null;
 }
 
 export interface ChatState {
@@ -59,24 +129,128 @@ export interface AskQuestionRequest {
   question: string;
   model?: string;
   include_sources?: boolean;
+  retrieval_mode?: RetrievalMode;
+  doc_ids?: string[];
 }
 
 export interface AskQuestionResponse {
   answer: string;
   sources?: string[];
+  source_details?: SourceDetail[];
+  pipeline_trace?: PipelineTrace;
   model_used?: string;
   processing_time?: number;
+  retrieval_ms?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  estimated_cost_usd?: number;
+  max_similarity?: number | null;
+  low_confidence?: boolean;
+  needs_human_handoff?: boolean;
+  handoff_reason?: string | null;
+}
+
+export interface HandoffTicketCreate {
+  customer_email: string;
+  customer_name?: string;
+  question: string;
+  ai_answer?: string;
+  reason?: string;
+  source_channel?: string;
+}
+
+export interface HandoffTicketItem {
+  id: number;
+  ticket_code: string;
+  session_id: string;
+  customer_email: string;
+  customer_name?: string | null;
+  question: string;
+  ai_answer?: string | null;
+  reason: string;
+  source_channel: string;
+  status: "open" | "resolved";
+  webhook_delivered: boolean;
+  webhook_channels: string[];
+  created_at: string;
+}
+
+export interface ChatLogItem {
+  id: number;
+  session_id: string;
+  question: string;
+  answer_preview: string;
+  model_used?: string | null;
+  retrieval_mode: string;
+  retrieval_ms: number;
+  total_ms: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  max_similarity?: number | null;
+  resolved_by_ai: boolean;
+  handoff_reason?: string | null;
+  created_at: string;
+}
+
+export interface AnalyticsSummary {
+  total_conversations: number;
+  ai_resolved_count: number;
+  handoff_triggered_count: number;
+  ai_resolution_rate: number;
+  total_tickets: number;
+  open_tickets: number;
+  total_tokens: number;
+  total_cost_usd: number;
+  avg_retrieval_ms: number;
+  recent_logs: ChatLogItem[];
+}
+
+export interface WebhookStatus {
+  slack_configured: boolean;
+  discord_configured: boolean;
+  teams_configured: boolean;
+  telegram_configured: boolean;
+  whatsapp_configured: boolean;
+  custom_configured: boolean;
+  feishu_configured: boolean;
+  wecom_configured: boolean;
+  active_channels: string[];
+}
+
+export interface WebhookConfig {
+  slack_webhook_url: string;
+  discord_webhook_url: string;
+  teams_webhook_url: string;
+  custom_webhook_url: string;
+  telegram_bot_token: string;
+  telegram_chat_id: string;
+  whatsapp_phone_number_id: string;
+  whatsapp_access_token: string;
+  whatsapp_to_number: string;
+  feishu_webhook_url: string;
+  feishu_webhook_secret: string;
+  wecom_webhook_url: string;
 }
 
 export interface UploadResponse {
   message: string;
   chunks_created: number;
+  file_name?: string;
+  doc_id?: string;
+  doc_ids?: string[];
+  file_type?: string;
+  total_pages?: number;
+  total_documents?: number;
 }
 
 export interface StatusResponse {
   status: string;
   message: string;
   pdf_loaded?: boolean;
+  documents_count?: number;
 }
 
 export interface RuntimeProviderRow {
@@ -116,6 +290,8 @@ export interface APIError {
 
 export type AIProvider =
   | "openrouter"
+  | "deepseek"
+  | "claude"
   | "groq"
   | "gemini"
   | "openai"
@@ -166,6 +342,24 @@ export const AI_MODELS: AIModel[] = [
     name: "Nemotron 3 Super 120B (free)",
     provider: "openrouter",
     description: "Larger NVIDIA free model",
+  },
+  {
+    id: "deepseek-chat",
+    name: "DeepSeek Chat (V3)",
+    provider: "deepseek",
+    description: "High-value DeepSeek V3 via api.deepseek.com",
+  },
+  {
+    id: "deepseek-reasoner",
+    name: "DeepSeek Reasoner (R1)",
+    provider: "deepseek",
+    description: "DeepSeek R1 reasoning model",
+  },
+  {
+    id: "claude-3-7-sonnet-20250219",
+    name: "Claude 3.7 Sonnet",
+    provider: "claude",
+    description: "Anthropic Claude 3.7 Sonnet",
   },
   {
     id: "openai/gpt-oss-120b",

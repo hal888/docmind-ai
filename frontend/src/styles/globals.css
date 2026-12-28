@@ -33,8 +33,8 @@
       "Segoe UI",
       Roboto,
       sans-serif;
-    background: transparent;
-    color: #f8fafc;
+    background-color: #11141a;
+    color: #e6edf3;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -173,21 +173,20 @@
     transform: scale(1.05);
   }
 
-  /* Message bubbles */
+  /* Message bubbles — 简洁朴素哑光卡片风格 */
   .message-user {
-    background: linear-gradient(135deg, #2563eb, #9333ea);
-    color: white;
-    border-radius: 1rem 1rem 0.25rem 1rem;
+    background: #1f4b99;
+    color: #f8fafc;
+    border: 1px solid #2d62c4;
+    border-radius: 0.875rem 0.875rem 0.25rem 0.875rem;
     padding: 0.75rem 1rem;
   }
 
   .message-assistant {
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: white;
-    border-radius: 1rem 1rem 1rem 0.25rem;
+    background: #1a1f29;
+    border: 1px solid #2b3240;
+    color: #e6edf3;
+    border-radius: 0.875rem 0.875rem 0.875rem 0.25rem;
     padding: 0.75rem 1rem;
   }
 
@@ -283,31 +282,20 @@
 }
 
 /* ============================================================================
-   Background Image Styles
+   Background Style — 简洁朴素纯色哑光背景（去除复杂背景图与暗角阴影）
    ============================================================================ */
 
 .bg-pattern {
   position: relative;
-  background-image: url("/bg-images/bg-57.avif");
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
+  background-color: #11141a;
+  background-image: radial-gradient(
+    rgba(148, 163, 184, 0.08) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
 }
 
-.bg-pattern::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: transparent;
-  box-shadow:
-    inset 0 100px 380px -20px rgba(2, 6, 23, 0.84),
-    inset 0 -320px 380px -20px rgba(2, 6, 23, 0.9),
-    inset 320px 0 380px -20px rgba(2, 6, 23, 0.86),
-    inset -320px 0 380px -20px rgba(2, 6, 23, 0.86);
-}
-
+.bg-pattern::before,
 .bg-pattern::after {
   content: none;
 }

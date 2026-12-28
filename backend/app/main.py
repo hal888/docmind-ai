@@ -25,13 +25,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .routes import chat_router, health_router, runtime_summary_router, tunnel_router, upload_router
+from .routes import (
+    chat_router,
+    health_router,
+    runtime_summary_router,
+    support_router,
+    tunnel_router,
+    upload_router,
+)
 from .routes.chat import set_llm_service
 from .routes.upload import set_services as set_upload_services
 from .services.faiss_session_cleanup import prune_stale_session_indexes
 from .services.llm_service import LLMService
 from .services.pdf_processor import PDFProcessor
 from .services.session_vector_registry import SessionVectorRegistry
+from .services.support_store import get_support_store
 
 
 @asynccontextmanager
@@ -52,9 +60,12 @@ async def lifespan(app: FastAPI):
     # Disk hygiene: remove stale session index dirs before accepting traffic (see faiss_session_cleanup).
     stale, junk = prune_stale_session_indexes()
     if settings.faiss_session_max_age_days > 0:
+        pruned_wh = get_support_store().prune_stale_session_webhooks(
+            settings.faiss_session_max_age_days
+        )
         print(
-            f"   FAISS session disk cleanup (>{settings.faiss_session_max_age_days}d mtime): "
-            f"{stale} stale, {junk} junk dirs removed"
+            f"   Session cleanup (>{settings.faiss_session_max_age_days}d): "
+            f"{stale} stale FAISS, {junk} junk dirs, {pruned_wh} stale webhook configs removed"
         )
     else:
         print("   FAISS session disk cleanup: disabled (FAISS_SESSION_MAX_AGE_DAYS=0)")
@@ -98,23 +109,12 @@ def create_app() -> FastAPI:
     
     # Create app with metadata
     app = FastAPI(
-        title="RAG PDF Chat API",
+        title="DocMind AI / 智析知识库 API",
         description="""
-        Chat with your PDF documents using Retrieval Augmented Generation.
-        
-        ## Features
-        
-        - **PDF Upload**: Upload and process PDF documents
-        - **Smart Retrieval**: Find relevant content using vector similarity
-        - **AI Answers**: Get accurate answers powered by LLMs
-        - **Multi-Model**: Support for multiple AI providers
-        
-        ## Quick Start
-        
-        1. Upload a PDF using `/upload`
-        2. Ask questions using `/ask`
+        Enterprise-ready multi-document RAG Knowledge Base API powered by
+        Hybrid Search (BM25 + FAISS RRF), 7-Agent Pipeline, and Multi-Provider Failover.
         """,
-        version="1.0.0",
+        version="2.1.0",
         lifespan=lifespan,
     )
     
@@ -132,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(runtime_summary_router)
     app.include_router(upload_router)
     app.include_router(chat_router)
+    app.include_router(support_router)
     app.include_router(tunnel_router)
     
     return app

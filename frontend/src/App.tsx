@@ -15,9 +15,12 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import { Sentry } from "@/lib/sentry";
 import { ChatProvider } from "@/context/chat-context";
+import { LanguageProvider } from "@/i18n";
 import { ScrollToTop } from "@/components/layout/scroll-to-top";
 import { HomePage } from "@/pages/home";
 import { ChatPage } from "@/pages/chat";
+import { DashboardPage } from "@/pages/dashboard";
+import { WidgetPage } from "@/pages/widget";
 import { AboutPage } from "@/pages/about";
 import { ApiStatusPage } from "@/pages/api-status";
 import { Toaster } from "@/components/ui/sonner";
@@ -46,23 +49,27 @@ function AppFallback() {
 function App() {
   return (
     <Sentry.ErrorBoundary fallback={<AppFallback />} showDialog>
-      <BrowserRouter>
-        <TooltipProvider delayDuration={350}>
-          <Toaster />
-          <ScrollToTop />
-          <ChatProvider>
-            <AnimatePresence mode="wait">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/chat" element={<ChatPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/api-status" element={<ApiStatusPage />} />
-                <Route path="*" element={<HomePage />} />
-              </Routes>
-            </AnimatePresence>
-          </ChatProvider>
-        </TooltipProvider>
-      </BrowserRouter>
+      <LanguageProvider>
+        <BrowserRouter>
+          <TooltipProvider delayDuration={350}>
+            <Toaster />
+            <ScrollToTop />
+            <ChatProvider>
+              <AnimatePresence mode="wait">
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/chat" element={<ChatPage />} />
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/widget" element={<WidgetPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/api-status" element={<ApiStatusPage />} />
+                  <Route path="*" element={<HomePage />} />
+                </Routes>
+              </AnimatePresence>
+            </ChatProvider>
+          </TooltipProvider>
+        </BrowserRouter>
+      </LanguageProvider>
     </Sentry.ErrorBoundary>
   );
 }

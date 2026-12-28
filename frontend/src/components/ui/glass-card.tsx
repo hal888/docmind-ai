@@ -23,19 +23,19 @@ import { cn } from "@/lib/utils";
 
 // Outer shell: shadow and border must not sit on the same layer as overflow-hidden
 // (that clips box-shadow). Inner layer keeps blur + rounded clip.
-const glassCardShellVariants = cva("relative border border-white/10", {
+const glassCardShellVariants = cva("relative border border-[#2b3240] bg-[#181c25]", {
   variants: {
     variant: {
-      default: "shadow-glass",
+      default: "shadow-sm",
       hover:
-        "shadow-glass transition-all duration-300 hover:border-white/20 hover:shadow-glass-lg hover:scale-[1.02]",
-      glow: "shadow-glow animate-pulse-glow",
-      outline: "bg-transparent border-2",
+        "shadow-sm transition-colors duration-200 hover:border-[#3d4759]",
+      glow: "border-[#3b82f6]/50",
+      outline: "bg-transparent border",
     },
     radius: {
-      default: "rounded-[20px]",
-      sm: "rounded-xl",
-      lg: "rounded-[28px]",
+      default: "rounded-xl",
+      sm: "rounded-lg",
+      lg: "rounded-2xl",
       full: "rounded-full",
     },
   },
@@ -46,20 +46,20 @@ const glassCardShellVariants = cva("relative border border-white/10", {
 });
 
 const glassCardInnerVariants = cva(
-  "h-full min-h-0 w-full bg-transparent backdrop-blur-[2px] overflow-hidden",
+  "h-full min-h-0 w-full bg-transparent overflow-hidden",
   {
     variants: {
       radius: {
-        default: "rounded-[20px]",
-        sm: "rounded-xl",
-        lg: "rounded-[28px]",
+        default: "rounded-xl",
+        sm: "rounded-lg",
+        lg: "rounded-2xl",
         full: "rounded-full",
       },
       padding: {
         none: "p-0",
         sm: "p-4",
-        default: "p-4 sm:p-6",
-        lg: "p-8",
+        default: "p-4 sm:p-5",
+        lg: "p-6",
       },
     },
     defaultVariants: {

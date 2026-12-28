@@ -89,8 +89,30 @@ AI_PROVIDERS: dict[str, AIProvider] = {
             "google/gemma-4-26b-a4b-it:free",
             "nvidia/nemotron-3-nano-30b-a3b:free",
             "nvidia/nemotron-3-super-120b-a12b:free",
+            "anthropic/claude-3.5-sonnet",
+            "deepseek/deepseek-chat",
         ],
         embedding_model="openai/text-embedding-3-small",
+    ),
+    "deepseek": AIProvider(
+        name="deepseek",
+        base_url="https://api.deepseek.com/v1",
+        api_key_env="DEEPSEEK_API_KEY",
+        models=[
+            "deepseek-chat",
+            "deepseek-reasoner",
+        ],
+        embedding_model=None,
+    ),
+    "claude": AIProvider(
+        name="claude",
+        base_url="https://api.anthropic.com/v1",
+        api_key_env="ANTHROPIC_API_KEY",
+        models=[
+            "claude-3-7-sonnet-20250219",
+            "claude-3-5-haiku-20241022",
+        ],
+        embedding_model=None,
     ),
     "groq": AIProvider(
         name="groq",
@@ -141,7 +163,7 @@ AI_PROVIDERS: dict[str, AIProvider] = {
 
 # Ordered priority for automatic failover attempts
 PROVIDER_PRIORITY: list[str] = [
-    "openrouter", "groq", "gemini", "huggingface", "openai",
+    "openrouter", "deepseek", "claude", "groq", "gemini", "huggingface", "openai",
 ]
 
 
@@ -154,8 +176,8 @@ class Settings(BaseSettings):
     """
 
     # Application
-    app_name: str = "RAG PDF Chat"
-    app_version: str = "2.0.0"
+    app_name: str = "DocMind AI"
+    app_version: str = "2.1.0"
     debug: bool = False
 
     # API Keys (loaded from environment)
@@ -171,6 +193,28 @@ class Settings(BaseSettings):
     google_api_key: str | None = None
     hf_api_key: str | None = None
     openai_direct_api_key: str | None = None
+    deepseek_api_key: str | None = None
+    anthropic_api_key: str | None = None
+
+    # 商业化防幻觉兜底阈值：最高检索相似度低于此阈值时拒绝胡编并引导转人工（0 = 关闭）
+    min_similarity_threshold: float = Field(default=0.25, ge=0.0, le=1.0)
+
+    # 转人工工单通知渠道（海外：Slack / Discord / Teams / Telegram / WhatsApp / Custom；国内：飞书 / 企微）
+    slack_webhook_url: str | None = None
+    discord_webhook_url: str | None = None
+    teams_webhook_url: str | None = None
+    custom_webhook_url: str | None = None
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_access_token: str | None = None
+    whatsapp_to_number: str | None = None
+    feishu_webhook_url: str | None = None
+    feishu_webhook_secret: str | None = None
+    wecom_webhook_url: str | None = None
+
+    # SQLite 轻量持久化数据库路径（保存工单与会话日志/成本统计）
+    support_db_path: str = "data/docmind.db"
 
     # When false (default), direct OpenAI is not used for PDF embeddings — only OpenRouter
     # (avoids 429/quota errors from a stale OPENAI_DIRECT_API_KEY). Set to true to allow
@@ -197,7 +241,23 @@ class Settings(BaseSettings):
 
     # Per-IP sliding window (60s). 0 = disabled. Mitigates upload / ask spam and LRU flooding.
     rate_limit_upload_per_minute: int = Field(default=8, ge=0, le=500)
-    rate_limit_ask_per_minute: int = Field(default=90, ge=0, le=5000)
+    rate_limit_ask_per_minute: int = Field(default=30, ge=0, le=5000)
+
+    # 线上防刷额度与预算硬熔断（0 = 关闭）
+    daily_budget_usd: float = Field(default=1.0, ge=0.0, le=10_000.0)
+    daily_max_ask_global: int = Field(default=500, ge=0, le=100_000)
+    daily_ask_limit_per_ip: int = Field(default=40, ge=0, le=10_000)
+    daily_upload_limit_per_ip: int = Field(default=10, ge=0, le=1_000)
+    max_documents_per_session: int = Field(default=10, ge=1, le=200)
+    rate_limit_ticket_per_hour: int = Field(default=10, ge=0, le=500)
+    rate_limit_webhook_test_per_hour: int = Field(default=15, ge=0, le=500)
+    rate_limit_reindex_per_hour: int = Field(default=10, ge=0, le=500)
+
+    # 预算自动预警阈值（默认 0.8 = 80%，达到后通过全局 Webhook 自动发告警；0 = 关闭）
+    budget_alert_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
+
+    # Cloudflare Turnstile 无感人机校验服务端密钥（留空则自动关闭校验，方便本地开发）
+    turnstile_secret_key: str | None = None
 
     # CORS — comma-separated (avoids pydantic-settings JSON parsing for List fields)
     cors_origins_csv: str | None = Field(
@@ -242,6 +302,10 @@ def provider_has_credentials(provider: AIProvider) -> bool:
         return bool(provider.api_key or settings.google_api_key)
     if provider.name == "huggingface":
         return bool(provider.api_key or settings.hf_api_key)
+    if provider.name == "deepseek":
+        return bool(provider.api_key or settings.deepseek_api_key)
+    if provider.name == "claude":
+        return bool(provider.api_key or settings.anthropic_api_key)
     return bool(provider.api_key)
 
 

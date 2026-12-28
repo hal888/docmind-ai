@@ -1,45 +1,45 @@
 /**
- * Application Constants
+ * 应用全局常量与品牌配置（DocMind AI / 智析知识库）
  *
- * Centralized configuration values used throughout the application.
- * Modify these values to customize the application behavior.
- *
- * ``API_ENDPOINTS`` must stay in sync with FastAPI routes under ``backend/app/routes/``.
+ * `API_ENDPOINTS` 与后端 `backend/app/routes/` 路由保持严格一致。
  */
 
-/**
- * API base URL — from VITE_API_BASE_URL (see `src/lib/env.ts`)
- */
 export { API_BASE_URL, joinApiUrl } from "./env";
 
 /**
- * API Endpoints
+ * 后端 REST & SSE API 路径定义
  */
 export const API_ENDPOINTS = {
   HEALTH: "/",
   STATUS: "/status",
   UPLOAD: "/upload",
+  DOCUMENTS: "/documents",
+  REINDEX: "/documents/reindex",
+  LOAD_DEMO: "/documents/load-demo",
   ASK: "/ask",
   ASK_STREAM: "/ask/stream",
   MODELS: "/models",
-  /** Public JSON for API Status page (no session header). */
   RUNTIME_SUMMARY: "/runtime-summary",
+  TICKETS: "/tickets",
+  ANALYTICS_SUMMARY: "/analytics/summary",
+  WEBHOOK_STATUS: "/webhooks/status",
+  WEBHOOK_CONFIG: "/webhooks/config",
+  WEBHOOK_TEST: "/webhooks/test",
 } as const;
 
 /**
- * Application Metadata
+ * 应用品牌元数据
  */
 export const APP_CONFIG = {
-  name: "RAG PDF Chat",
+  name: "DocMind AI",
+  zhName: "智析知识库",
   description:
-    "Chat with your PDF documents using AI-powered Retrieval Augmented Generation",
-  author: "Arnob Mahmud",
-  version: "1.0.0",
-  github: "https://github.com/arnobt78",
+    "Multi-document hybrid RAG knowledge base with BM25 + FAISS fusion, visual source citations, and 7-agent pipeline tracing.",
+  version: "2.1.0",
 } as const;
 
 /**
- * Animation Durations (in seconds)
+ * 动画时长（秒）
  */
 export const ANIMATION_DURATION = {
   fast: 0.2,
@@ -49,7 +49,7 @@ export const ANIMATION_DURATION = {
 } as const;
 
 /**
- * Animation Delays for staggered effects (in seconds)
+ * 动画交错延迟（秒）
  */
 export const ANIMATION_DELAY = {
   none: 0,
@@ -59,7 +59,7 @@ export const ANIMATION_DELAY = {
 } as const;
 
 /**
- * Breakpoints matching Tailwind defaults
+ * Tailwind 响应式断点
  */
 export const BREAKPOINTS = {
   sm: 640,
@@ -70,128 +70,118 @@ export const BREAKPOINTS = {
 } as const;
 
 /**
- * Maximum file size for PDF uploads (in bytes)
- * Default: 50MB
+ * 单文件上传上限（50MB）
  */
 export const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 /**
- * Supported file types for upload
+ * 支持的知识库文档格式（PDF / DOCX / Markdown / TXT / 商品 FAQ CSV）
  */
 export const SUPPORTED_FILE_TYPES = {
   pdf: ["application/pdf", ".pdf"],
+  docx: [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".docx",
+  ],
+  markdown: ["text/markdown", ".md"],
+  text: ["text/plain", ".txt"],
+  csv: ["text/csv", "application/vnd.ms-excel", ".csv"],
 } as const;
 
+export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".md", ".txt", ".csv"] as const;
+
 /**
- * Navigation Links
+ * 顶部导航路径
  */
 export const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/chat", label: "Chat" },
+  { href: "/", label: "Store Demo" },
+  { href: "/chat", label: "Knowledge Base" },
+  { href: "/dashboard", label: "Ops & Widget" },
   { href: "/about", label: "About" },
 ] as const;
 
 /**
- * Social Links
+ * 外部链接占位（网站前台不展示 Git 仓库地址）
  */
 export const SOCIAL_LINKS = {
-  github: "https://github.com/arnobt78",
-  repository:
-    "https://github.com/arnobt78/RAG-PDF-Chat-Multi-Agent-Pipeline--Python-React-FullStack",
-  linkedin: "https://www.linkedin.com/in/arnob-mahmud-05839655",
-  twitter: "https://x.com/arnob_t78",
+  github: "",
+  repository: "",
 } as const;
 
 /**
- * Feature list for home page
+ * 首页核心特性列表
  */
 export const FEATURES = [
   {
-    title: "PDF Analysis",
+    title: "Multi-Format Knowledge Base",
     description:
-      "Upload any PDF document and let AI understand its content through advanced text extraction and chunking.",
+      "Incrementally upload PDF, Word (.docx), Markdown, and TXT documents with per-session isolation and scoped search.",
   },
   {
-    title: "Smart Retrieval",
+    title: "BM25 + FAISS Hybrid Search",
     description:
-      "Using FAISS vector store and embeddings, we find the most relevant sections for your questions.",
+      "Combines multilingual BM25 keyword retrieval and FAISS vector similarity via RRF fusion for high precision.",
   },
   {
-    title: "AI-Powered Answers",
+    title: "Visual Source Citations",
     description:
-      "Get accurate answers powered by state-of-the-art language models through OpenRouter API.",
+      "Inspect file name, page number, RRF/vector/BM25 scores, and grounded text snippets under every answer.",
   },
   {
-    title: "Multi-Model Support",
+    title: "7-Agent Pipeline Trace",
     description:
-      "Choose from 10+ AI models across OpenRouter, Groq, Gemini, HuggingFace, and direct OpenAI.",
+      "Full observability into Extractor, Analyzer, Preprocessor, Optimizer, Synthesizer, Validator, and Assembler latencies.",
   },
   {
-    title: "7-Agent Pipeline",
+    title: "Real-time SSE Streaming",
     description:
-      "Production-grade multi-agent architecture: Extractor, Analyzer, Preprocessor, Optimizer, Synthesizer, Validator, and Assembler.",
+      "Token-by-token streaming responses with instant cancellation and race-condition protection.",
   },
   {
-    title: "Real-time Streaming",
+    title: "5-Provider Auto Failover",
     description:
-      "Watch answers appear token-by-token via Server-Sent Events with a blinking cursor animation.",
+      "Automatic failover across OpenRouter, Groq, Gemini, HuggingFace, and OpenAI with local CPU embedding fallback.",
   },
   {
-    title: "5-Provider Failover",
+    title: "Bilingual UI (中/EN)",
     description:
-      "Automatic ordered failover across OpenRouter, Groq, Gemini, HuggingFace, and OpenAI.",
+      "Seamless Chinese and English interface switching tailored for both domestic and global clients.",
   },
   {
-    title: "Source Citations",
+    title: "Docker & Cloud Ready",
     description:
-      "Toggle source display to see exactly which PDF pages contributed to each answer.",
-  },
-  {
-    title: "FAISS Persistence",
-    description:
-      "Vector index saved to disk automatically — restart the server without re-uploading PDFs.",
-  },
-  {
-    title: "Docker Deployable",
-    description:
-      "Production Dockerfile with non-root user, health checks, and Vercel-ready frontend configuration.",
+      "Production Dockerfile, health checks, rate limiting, and Vercel-ready frontend configuration.",
   },
 ] as const;
 
-/**
- * How it works steps
- */
 export const HOW_IT_WORKS_STEPS = [
   {
     step: 1,
-    title: "Upload Your PDF",
+    title: "Upload Your Documents",
     description:
-      "Simply drag and drop or select a PDF file. Our system processes it in seconds.",
+      "Drag and drop PDF, DOCX, Markdown, or TXT files into your session knowledge base.",
   },
   {
     step: 2,
-    title: "AI Processes Content",
+    title: "Hybrid Indexing (FAISS + BM25)",
     description:
-      "The document is split into chunks, converted to embeddings, and stored in a vector database.",
+      "Documents are semantically chunked and indexed for both dense vector similarity and multilingual BM25 search.",
   },
   {
     step: 3,
-    title: "Ask Questions",
+    title: "Ask, Cite & Trace",
     description:
-      "Type your questions and get accurate answers based on the document content.",
+      "Get grounded streaming answers with expandable source cards and 7-agent pipeline latency tracing.",
   },
 ] as const;
 
-/**
- * Tech stack items
- */
 export const TECH_STACK = [
-  { name: "React", category: "frontend" },
+  { name: "React 18", category: "frontend" },
   { name: "TypeScript", category: "frontend" },
   { name: "Tailwind CSS", category: "frontend" },
-  { name: "Framer Motion", category: "frontend" },
   { name: "FastAPI", category: "backend" },
   { name: "LangChain", category: "ai" },
-  { name: "FAISS", category: "database" },
+  { name: "FAISS + BM25", category: "database" },
   { name: "OpenRouter", category: "ai" },
+  { name: "Docker", category: "backend" },
 ] as const;

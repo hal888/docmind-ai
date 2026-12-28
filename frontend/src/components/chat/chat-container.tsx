@@ -1,24 +1,11 @@
 /**
- * ChatContainer Component
+ * 主对话容器组件（ChatContainer — DocMind AI / 智析知识库）
  *
- * Main chat interface container that orchestrates:
- * - PDF upload
- * - Message display (with streaming support)
- * - Chat input
- * - Model selection (persisted in localStorage)
- * - Sources toggle (persisted in localStorage)
- * - Streaming toggle (persisted in localStorage)
- * - Chat history persistence in IndexedDB (per PDF)
- * - Export chat history
- * - Previous sessions sidebar
- * - Device-local data banner
- * - Empty states
- *
- * Learning path inside this file:
- *   1. Hooks ``usePDFUpload`` / ``useChat`` encapsulate server I/O; this component wires UI state.
- *   2. Effects persist chat to IndexedDB whenever history or filename changes (device-local backup).
- *   3. Banner + copy reference ``SESSION_INDEX_RETENTION_DAYS`` — keep aligned with backend env.
- *   4. Streaming vs non-streaming is a user toggle; both hit the same pipeline on the server.
+ * 核心编排职责：
+ * 1. 多文档知识库管理（拉取 GET /documents、多文件增量上传、勾选检索范围、单文档删除与清空）。
+ * 2. 检索模式切换（Hybrid BM25+FAISS RRF / Vector FAISS / BM25 Keyword）。
+ * 3. 可视化原文溯源（默认开启）与 7-Agent 调试追踪面板数据透传。
+ * 4. SSE 流式问答 / JSON 问答、IndexedDB 本地会话记录、中英双语 i18n。
  */
 
 import * as React from "react";
@@ -34,27 +21,31 @@ import {
   Radio,
   StopCircle,
   History,
-  HardDrive,
-  X,
+  SlidersHorizontal,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
-import { PDFUpload } from "./pdf-upload";
+import { KnowledgeBasePanel } from "./knowledge-base-panel";
 import { ChatMessage, TypingIndicator } from "./chat-message";
 import { ChatInput } from "./chat-input";
 import { ModelSelector } from "./model-selector";
-import { ModelInfoToggle } from "./model-info-toggle";
-import { usePDFUpload } from "@/hooks/use-pdf-upload";
+import { HumanHandoffModal } from "./human-handoff-modal";
 import { useChat } from "@/hooks/use-chat";
-import { AI_MODELS, type AIModel, type ChatEntry } from "@/types";
+import { api, ApiError } from "@/lib/api";
+import {
+  AI_MODELS,
+  type AIModel,
+  type ChatEntry,
+  type DocumentItem,
+  type RetrievalMode,
+} from "@/types";
 import {
   loadPreference,
   savePreference,
   prefKeys,
   saveChatSession,
-  loadChatSession,
   listChatSessions,
   deleteChatSession,
   clearAllSessions,
@@ -62,25 +53,25 @@ import {
 } from "@/lib/storage";
 import { getChatEntryReactKey } from "@/lib/chat-history";
 import { appToast } from "@/lib/app-toast";
+import { toast } from "sonner";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-alert-dialog";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { SESSION_INDEX_RETENTION_DAYS } from "@/lib/session-retention";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n";
 
 const DEFAULT_CHAT_MODEL_ID = "openai/gpt-oss-20b:free";
 
 export function ChatContainer() {
+  const { t, locale } = useI18n();
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
   const messagesScrollRef = React.useRef<HTMLDivElement>(null);
-  const uploadSectionRef = React.useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = React.useRef(true);
 
-  // Persisted preferences (localStorage). Stale IDs (e.g. old paid OpenRouter
-  // defaults) fall back to the current free-tier default so /ask stays valid.
+  // 持久化偏好（模型、原文溯源默认开启、流式开关、混合检索模式）
   const [selectedModel, setSelectedModel] = React.useState(() => {
     const id = loadPreference<string>(
       prefKeys.SELECTED_MODEL,
@@ -88,63 +79,45 @@ export function ChatContainer() {
     );
     return AI_MODELS.some((m) => m.id === id) ? id : DEFAULT_CHAT_MODEL_ID;
   });
-  const [modelMeta, setModelMeta] = React.useState(() => {
-    const id = loadPreference<string>(
-      prefKeys.SELECTED_MODEL,
-      DEFAULT_CHAT_MODEL_ID,
-    );
-    const resolved = AI_MODELS.some((m) => m.id === id)
-      ? id
-      : DEFAULT_CHAT_MODEL_ID;
-    const m =
-      AI_MODELS.find((x) => x.id === resolved) ??
-      AI_MODELS.find((x) => x.isDefault) ??
-      AI_MODELS[0];
-    return { name: m.name, provider: m.provider };
-  });
   const [includeSources, setIncludeSources] = React.useState(() =>
-    loadPreference<boolean>(prefKeys.INCLUDE_SOURCES, false),
+    loadPreference<boolean>(prefKeys.INCLUDE_SOURCES, true),
   );
   const [useStreaming, setUseStreaming] = React.useState(() =>
     loadPreference<boolean>(prefKeys.STREAMING_ENABLED, true),
   );
-  const [showBanner, setShowBanner] = React.useState(
-    () => !loadPreference<boolean>(prefKeys.DISMISSED_LOCAL_BANNER, false),
+  const [retrievalMode, setRetrievalMode] = React.useState<RetrievalMode>(() =>
+    loadPreference<RetrievalMode>(prefKeys.RETRIEVAL_MODE, "hybrid"),
   );
 
-  // Upload area expand/collapse (default: collapsed on mobile, expanded on desktop).
-  const [isUploadExpanded, setIsUploadExpanded] = React.useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 640 : true,
-  );
+  // 多文档知识库状态
+  const [documents, setDocuments] = React.useState<DocumentItem[]>([]);
+  const [selectedDocIds, setSelectedDocIds] = React.useState<string[]>([]);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const [isReindexing, setIsReindexing] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [isKbExpanded, setIsKbExpanded] = React.useState(true);
 
-  // Previous sessions list
+  // 转人工工单弹窗状态
+  const [handoffModal, setHandoffModal] = React.useState<{
+    open: boolean;
+    question: string;
+    aiAnswer?: string;
+    reason: string;
+  }>({ open: false, question: "", reason: "user_requested" });
+
+  // 本地历史会话状态
   const [sessions, setSessions] = React.useState<ChatSession[]>([]);
   const [showSessions, setShowSessions] = React.useState(false);
   const [clearAllOpen, setClearAllOpen] = React.useState(false);
   const [sessionToDelete, setSessionToDelete] = React.useState<string | null>(
     null,
   );
-  // Tracks which session's messages are currently displayed (may differ from uploaded fileName
-  // when user restores a session from a different PDF via the sessions list).
   const [activeSessionName, setActiveSessionName] = React.useState<
     string | null
   >(null);
 
-  const prevUploading = React.useRef(false);
   const prevChatLoading = React.useRef(false);
   const chatLenWhenRequestStarted = React.useRef(0);
-  const hadHistoryBeforeUpload = React.useRef(false);
-  const skipNextAutoRestore = React.useRef(false);
-
-  const {
-    isUploading,
-    isLoaded,
-    fileName,
-    chunksCreated,
-    error: uploadError,
-    uploadPDF,
-    reset: resetUpload,
-  } = usePDFUpload();
 
   const {
     chatHistory,
@@ -158,90 +131,69 @@ export function ChatContainer() {
     setChatHistory,
   } = useChat();
 
-  // -- Persist preferences on change --
+  const isLoaded = documents.length > 0;
+  const primarySessionKey = React.useMemo(() => {
+    if (activeSessionName) return activeSessionName;
+    if (documents.length === 1) return documents[0].file_name;
+    if (documents.length > 1) return `${documents[0].file_name} (+${documents.length - 1})`;
+    return null;
+  }, [activeSessionName, documents]);
+
+  // -- 初始加载当前会话已上传的文档清单 --
+  const refreshDocuments = React.useCallback(async (autoSelectNew = true) => {
+    try {
+      const res = await api.listDocuments();
+      setDocuments(res.documents);
+      if (autoSelectNew) {
+        setSelectedDocIds((prev) => {
+          const validPrev = prev.filter((id) =>
+            res.documents.some((d) => d.doc_id === id),
+          );
+          // 若此前为空或所有新上传文档应默认加入检索范围
+          const added = res.documents
+            .map((d) => d.doc_id)
+            .filter((id) => !prev.includes(id));
+          return validPrev.length === 0
+            ? res.documents.map((d) => d.doc_id)
+            : [...validPrev, ...added];
+        });
+      }
+    } catch {
+      /* 后端离线或未启动时静默忽略 */
+    }
+  }, []);
+
   React.useEffect(() => {
-    // Keep user model preference sticky between refreshes.
+    void refreshDocuments(true);
+  }, [refreshDocuments]);
+
+  // -- 持久化用户偏好 --
+  React.useEffect(() => {
     savePreference(prefKeys.SELECTED_MODEL, selectedModel);
   }, [selectedModel]);
   React.useEffect(() => {
-    // Source toggle is treated as UX preference, not part of server account state.
     savePreference(prefKeys.INCLUDE_SOURCES, includeSources);
   }, [includeSources]);
   React.useEffect(() => {
-    // Streaming mode persists per-device to preserve expected typing behavior.
     savePreference(prefKeys.STREAMING_ENABLED, useStreaming);
   }, [useStreaming]);
-
-  // -- Sync activeSessionName to uploaded file whenever it changes --
   React.useEffect(() => {
-    if (fileName) setActiveSessionName(fileName);
-  }, [fileName]);
+    savePreference(prefKeys.RETRIEVAL_MODE, retrievalMode);
+  }, [retrievalMode]);
 
-  // -- Persist chat history to IndexedDB on every change --
+  // -- 保存对话记录至 IndexedDB --
   React.useEffect(() => {
-    // Use activeSessionName so restored sessions save back to their own PDF key,
-    // not to the currently uploaded PDF's key.
-    const key = activeSessionName ?? fileName;
-    if (key && chatHistory.length > 0) {
-      // Debounce is intentionally skipped; IndexedDB writes are cheap at this scale.
-      saveChatSession(key, chatHistory);
+    if (primarySessionKey && chatHistory.length > 0) {
+      saveChatSession(primarySessionKey, chatHistory);
     }
-  }, [chatHistory, activeSessionName, fileName]);
+  }, [chatHistory, primarySessionKey]);
 
-  // -- Restore chat history when a PDF is loaded and has a saved session --
-  React.useEffect(() => {
-    if (skipNextAutoRestore.current) {
-      skipNextAutoRestore.current = false;
-      return;
-    }
-    if (fileName && isLoaded && chatHistory.length === 0) {
-      loadChatSession(fileName).then((saved) => {
-        if (saved.length > 0) setChatHistory(saved);
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileName, isLoaded]);
-
-  // -- Keep saved-session list in sync (toolbar badge + panel) --
+  // -- 同步历史会话列表 --
   React.useEffect(() => {
     listChatSessions().then(setSessions);
-  }, [chatHistory, fileName, showSessions]);
+  }, [chatHistory, documents.length, showSessions]);
 
-  React.useEffect(() => {
-    const was = prevUploading.current;
-    if (isUploading && !was) {
-      hadHistoryBeforeUpload.current = chatHistory.length > 0;
-      setIsUploadExpanded(true);
-      appToast.pdfUploading();
-    }
-    if (!isUploading && was) {
-      if (uploadError) {
-        appToast.pdfError(uploadError);
-      } else if (isLoaded && fileName) {
-        if (hadHistoryBeforeUpload.current) {
-          clearHistory();
-          skipNextAutoRestore.current = true;
-        }
-        appToast.pdfReady(
-          fileName,
-          chunksCreated ?? undefined,
-          hadHistoryBeforeUpload.current,
-        );
-        // Scroll to top so the "Chat with PDF" heading is visible after upload.
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-    }
-    prevUploading.current = isUploading;
-  }, [
-    isUploading,
-    uploadError,
-    isLoaded,
-    fileName,
-    chunksCreated,
-    chatHistory.length,
-    clearHistory,
-  ]);
-
+  // -- 对话完成/报错 Toast 提示 --
   React.useEffect(() => {
     const was = prevChatLoading.current;
     if (isLoading && !was) {
@@ -264,11 +216,10 @@ export function ChatContainer() {
     prevChatLoading.current = isLoading;
   }, [isLoading, chatError, chatHistory]);
 
-  // -- Auto-scroll inside the chat panel only --
+  // -- 自动滚动至最新消息 --
   React.useEffect(() => {
     const scroller = messagesScrollRef.current;
-    if (!scroller) return;
-    if (!shouldAutoScrollRef.current) return;
+    if (!scroller || !shouldAutoScrollRef.current) return;
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: "auto" });
   }, [chatHistory, isLoading, streamingAnswer]);
 
@@ -280,37 +231,180 @@ export function ChatContainer() {
     shouldAutoScrollRef.current = distanceFromBottom < 80;
   }, []);
 
+  /** 增量上传一份或多份文档 */
+  const handleUploadFiles = React.useCallback(
+    async (files: File[]) => {
+      setIsUploading(true);
+      setUploadError(null);
+      appToast.pdfUploading();
+
+      try {
+        let lastFileName = "";
+        let totalNewChunks = 0;
+        for (const file of files) {
+          const res = await api.uploadPDF(file);
+          lastFileName = res.file_name || file.name;
+          totalNewChunks += res.chunks_created;
+        }
+        await refreshDocuments(true);
+        appToast.pdfReady(lastFileName, totalNewChunks, false);
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.detail : "Failed to upload document.";
+        setUploadError(msg);
+        appToast.pdfError(msg);
+      } finally {
+        setIsUploading(false);
+      }
+    },
+    [refreshDocuments],
+  );
+
+  /** 勾选或取消勾选单份文档的检索范围 */
+  const handleToggleDocSelection = React.useCallback((docId: string) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
+    );
+  }, []);
+
+  const handleSelectAllDocs = React.useCallback(() => {
+    setSelectedDocIds(documents.map((d) => d.doc_id));
+  }, [documents]);
+
+  /** 删除单份文档 */
+  const handleDeleteDoc = React.useCallback(
+    async (docId: string) => {
+      try {
+        await api.deleteDocument(docId);
+        setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
+        await refreshDocuments(false);
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.detail : "Failed to delete document.";
+        setUploadError(msg);
+      }
+    },
+    [refreshDocuments],
+  );
+
+  /** 清空整个知识库 */
+  const handleClearAllDocs = React.useCallback(async () => {
+    try {
+      await api.clearDocuments();
+      setDocuments([]);
+      setSelectedDocIds([]);
+      clearHistory();
+      setActiveSessionName(null);
+      appToast.uploadReset();
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.detail : "Failed to clear knowledge base.";
+      setUploadError(msg);
+    }
+  }, [clearHistory]);
+
+  /** 一键重建当前会话的向量与 BM25 索引 */
+  const handleReindexDocs = React.useCallback(async () => {
+    setIsReindexing(true);
+    setUploadError(null);
+    try {
+      const res = await api.reindexDocuments();
+      await refreshDocuments(false);
+      toast.success(
+        locale === "zh"
+          ? `索引重建完成（${res.reindexed_documents} 份文档 / ${res.reindexed_chunks} 分块）`
+          : `Reindexed ${res.reindexed_documents} docs (${res.reindexed_chunks} chunks)`,
+      );
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.detail : "Failed to reindex knowledge base.";
+      setUploadError(msg);
+      toast.error(msg);
+    } finally {
+      setIsReindexing(false);
+    }
+  }, [refreshDocuments, locale]);
+
+  /** 一键载入内置英文电商 FAQ CSV 示例知识库 */
+  const handleLoadDemoKB = React.useCallback(async () => {
+    setIsUploading(true);
+    setUploadError(null);
+    try {
+      const res = await api.loadDemoEcommerceKB();
+      await refreshDocuments(true);
+      toast.success(
+        locale === "zh"
+          ? `已载入电商 FAQ 示例（${res.chunks_created} 分块）`
+          : `Loaded AURA Audio Demo FAQ (${res.chunks_created} chunks)`,
+      );
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.detail : "Failed to load demo FAQ CSV.";
+      setUploadError(msg);
+      toast.error(msg);
+    } finally {
+      setIsUploading(false);
+    }
+  }, [refreshDocuments, locale]);
+
+  /** 计算本会话累计 Token 与估算费用 */
+  const sessionTotals = React.useMemo(() => {
+    let tokens = 0;
+    let cost = 0;
+    for (const e of chatHistory) {
+      tokens += e.totalTokens ?? e.pipelineTrace?.total_tokens ?? 0;
+      cost += e.estimatedCostUsd ?? e.pipelineTrace?.estimated_cost_usd ?? 0;
+    }
+    return { tokens, cost };
+  }, [chatHistory]);
+
+  /** 发送问题（自动携带当前检索模式与已勾选文档范围；开始问答时自动折叠知识库面板以释放空间） */
   const handleSend = React.useCallback(
     (message: string) => {
-      // Block overlapping turns (e.g. suggestion chips while a stream is active).
-      if (isLoading) return;
-
-      // When a new turn starts, pin viewport to latest conversation updates.
+      if (isLoading || !isLoaded) return;
       shouldAutoScrollRef.current = true;
-      const scroller = messagesScrollRef.current;
-      if (scroller) {
-        scroller.scrollTo({ top: scroller.scrollHeight, behavior: "auto" });
-      }
-      // UI switch controls transport only; backend reasoning pipeline remains identical.
+      setIsKbExpanded(false);
+
+      // 当用户只勾选了部分文档时传递 doc_ids；全选或未勾选时检索全库
+      const scopedDocIds =
+        selectedDocIds.length > 0 && selectedDocIds.length < documents.length
+          ? selectedDocIds
+          : undefined;
+
       if (useStreaming) {
-        sendMessageStreaming(message, selectedModel, includeSources);
+        sendMessageStreaming(
+          message,
+          selectedModel,
+          includeSources,
+          retrievalMode,
+          scopedDocIds,
+        );
       } else {
-        sendMessage(message, selectedModel, includeSources);
+        void sendMessage(
+          message,
+          selectedModel,
+          includeSources,
+          retrievalMode,
+          scopedDocIds,
+        );
       }
     },
     [
       isLoading,
-      sendMessage,
+      isLoaded,
+      selectedDocIds,
+      documents.length,
+      useStreaming,
       sendMessageStreaming,
+      sendMessage,
       selectedModel,
       includeSources,
-      useStreaming,
+      retrievalMode,
     ],
   );
 
   const handleExport = React.useCallback(() => {
     if (chatHistory.length === 0) return;
-    // Export format is deliberately plain text for portability.
     const lines = chatHistory.flatMap((e: ChatEntry) => [
       `Q: ${e.question}`,
       `A: ${e.answer}`,
@@ -322,46 +416,20 @@ export function ChatContainer() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `chat-export-${Date.now()}.txt`;
+    a.download = `docmind-export-${Date.now()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
     appToast.chatExported();
   }, [chatHistory]);
 
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "E") {
-        e.preventDefault();
-        handleExport();
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [handleExport]);
-
-  const dismissBanner = React.useCallback(() => {
-    setShowBanner(false);
-    savePreference(prefKeys.DISMISSED_LOCAL_BANNER, true);
-  }, []);
-
   const handleRestoreSession = React.useCallback(
     (session: ChatSession) => {
-      // Restore affects client transcript only; no backend reindex happens here.
       setChatHistory(session.entries);
-      // Track which session's messages are now displayed so the toolbar and
-      // persist effect use the correct PDF name, not the currently uploaded file.
       setActiveSessionName(session.pdfName);
-      // If the restored session belongs to a different PDF than what is currently
-      // uploaded, clear the upload section so the UI does not imply answers will
-      // come from the wrong document. The user must re-upload to query it again.
-      if (session.pdfName !== fileName) {
-        resetUpload();
-        setIsUploadExpanded(false);
-      }
       setShowSessions(false);
       appToast.sessionRestored(session.pdfName, session.entries.length);
     },
-    [setChatHistory, fileName, resetUpload],
+    [setChatHistory],
   );
 
   const handleDeleteSession = React.useCallback(async (pdfName: string) => {
@@ -378,93 +446,25 @@ export function ChatContainer() {
     appToast.allSessionsCleared(n);
   }, [sessions.length]);
 
-  const handleClearToolbarChat = React.useCallback(() => {
-    clearHistory();
-    setActiveSessionName(fileName);
-    appToast.chatCleared();
-  }, [clearHistory, fileName]);
-
-  const handleResetUpload = React.useCallback(() => {
-    clearHistory();
-    setActiveSessionName(null);
-    resetUpload();
-    appToast.uploadReset();
-  }, [clearHistory, resetUpload]);
-
-  const latestEntry = chatHistory[chatHistory.length - 1];
-  const latestMetaLabel = latestEntry
-    ? `${
-        latestEntry.timestamp
-          ? new Date(latestEntry.timestamp).toLocaleString(undefined, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })
-          : "just now"
-      }${latestEntry.modelUsed ? ` (${latestEntry.modelUsed})` : ""}`
-    : "";
+  const suggestions =
+    locale === "zh"
+      ? [
+          "总结当前知识库的核心要点",
+          "对比文档中的关键数值与参数",
+          "列出需要注意的风险或常见故障排查方法",
+          "请带原文依据回答文档的主要章节内容",
+        ]
+      : [
+          "Summarize the key takeaways across my documents",
+          "Extract the most important numbers and parameters",
+          "List common troubleshooting steps or risks mentioned",
+          "Outline the main sections with grounded citations",
+        ];
 
   return (
     <div className="flex w-full min-w-0 min-h-0 flex-col overflow-x-visible">
-      <ScrollReveal direction="down" once={false} className="mb-4">
-        <ModelInfoToggle
-          selectedModel={selectedModel}
-          activeModelName={modelMeta.name}
-          activeProvider={modelMeta.provider}
-        />
-      </ScrollReveal>
-
-      {/* Device-local data banner */}
-      <ScrollReveal direction="down" once={false} className="mb-4">
-        <AnimatePresence initial={false}>
-          {showBanner && (
-            <motion.div
-              key="local-data-banner"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden"
-            >
-              <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-r from-amber-500/15 via-amber-500/8 to-transparent px-4 py-3 shadow-[0_0_24px_-8px_rgba(251,191,36,0.35)]">
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-amber-300/80 to-amber-500/40" />
-                <div className="flex items-start gap-3 pl-2">
-                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-500/15">
-                    <HardDrive className="h-4 w-4 text-amber-300" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <h2 className="text-sm font-semibold tracking-tight text-amber-50">
-                      Stored only on this device
-                    </h2>
-                    <p className="text-xs leading-relaxed text-amber-100/95">
-                      Chat history and UI preferences live only on this device
-                      (IndexedDB and localStorage): they do not sync elsewhere
-                      and disappear if you clear site data or use another
-                      browser or profile. The app sends an anonymous session id
-                      so the API can keep a separate PDF search index per
-                      browser—your uploads are not mixed with other visitors’
-                      documents. Those server indexes are capped and may be
-                      removed after about {SESSION_INDEX_RETENTION_DAYS} days
-                      without use or when the server runs cleanup; if answers
-                      stop matching your document, upload the PDF again.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={dismissBanner}
-                    className="rounded-lg p-1 text-amber-300/90 transition-colors hover:bg-white/10 hover:text-amber-100 shrink-0"
-                    aria-label="Dismiss notice"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </ScrollReveal>
-
-      {/* Header with status */}
-      <ScrollReveal direction="down" once={false} className="mb-6">
+      {/* 顶部标题与控制工具栏 */}
+      <ScrollReveal direction="down" once={false} className="mb-5">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-purple-400/30 bg-purple-500/15">
@@ -472,69 +472,63 @@ export function ChatContainer() {
             </div>
             <div>
               <h1 className="text-2xl font-semibold text-white">
-                Chat with PDF
+                {t.chat.title}
               </h1>
-              <p className="text-sm text-white/90">
-                Upload a document and start asking questions
-              </p>
+              <p className="text-sm text-white/90">{t.chat.subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             {isLoaded && (
               <Badge variant="success" icon={<FileText className="w-3 h-3" />}>
-                PDF Ready
+                {t.chat.kbReady} ({documents.length})
               </Badge>
             )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge
-                  variant="info"
-                  icon={<Zap className="w-3 h-3" aria-hidden />}
-                  className="cursor-default"
-                  aria-label="About the 7-agent RAG pipeline"
-                >
-                  7-Agent Pipeline
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" align="start">
-                <p className="font-medium text-white">7-Agent Pipeline</p>
-                <p className="mt-1 text-[11px] text-white/80 leading-snug">
-                  This app runs a multi-step RAG flow on the server: PDF text is
-                  chunked and embedded, then specialized agents handle routing,
-                  retrieval, and answer generation so replies stay grounded in
-                  your document.
-                </p>
-              </TooltipContent>
-            </Tooltip>
+            <Badge variant="info" icon={<Zap className="w-3 h-3" />}>
+              {t.chat.pipelineBadge}
+            </Badge>
 
-            {/* Previous sessions */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => setShowSessions((p) => !p)}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border bg-white/5 border-white/10 text-white/90 hover:bg-white/10 transition-all"
-                  aria-label={`Open saved chat sessions, ${sessions.length} saved`}
-                >
-                  <History className="w-3 h-3" aria-hidden />
-                  <span className="hidden sm:inline">Sessions</span>
-                  <span className="min-w-[1.25rem] rounded-md bg-white/15 px-1 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white/95">
-                    {sessions.length}
-                  </span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" align="center">
-                <p className="font-medium text-white">Sessions</p>
-                <p className="mt-1 text-[11px] text-white/80 leading-snug">
-                  Open a panel of chat histories saved in your browser
-                  (IndexedDB) for this site. The number is how many threads are
-                  stored on this device—they are not synced to other browsers.
-                </p>
-              </TooltipContent>
-            </Tooltip>
+            {/* 检索模式切换器（Hybrid / Vector / BM25） */}
+            <div
+              className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2 py-1 text-xs"
+              title={t.chat.retrievalMode}
+            >
+              <SlidersHorizontal className="w-3 h-3 text-sky-300 shrink-0" />
+              <select
+                value={retrievalMode}
+                onChange={(e) =>
+                  setRetrievalMode(e.target.value as RetrievalMode)
+                }
+                disabled={isLoading}
+                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer"
+                aria-label={t.chat.retrievalMode}
+              >
+                <option value="hybrid" className="bg-slate-900 text-white">
+                  {t.chat.modeHybrid}
+                </option>
+                <option value="vector" className="bg-slate-900 text-white">
+                  {t.chat.modeVector}
+                </option>
+                <option value="bm25" className="bg-slate-900 text-white">
+                  {t.chat.modeBm25}
+                </option>
+              </select>
+            </div>
 
-            {/* Sources toggle */}
+            {/* 历史会话按钮 */}
+            <button
+              type="button"
+              onClick={() => setShowSessions((p) => !p)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border bg-white/5 border-white/10 text-white/90 hover:bg-white/10 transition-all"
+            >
+              <History className="w-3 h-3" />
+              <span className="hidden sm:inline">{t.chat.sessions}</span>
+              <span className="min-w-[1.25rem] rounded-md bg-white/15 px-1 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white/95">
+                {sessions.length}
+              </span>
+            </button>
+
+            {/* 原文溯源开关 */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -545,64 +539,46 @@ export function ChatContainer() {
                     if (next) appToast.sourcesEnabled();
                     else appToast.sourcesDisabled();
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border transition-all ${
+                  className={cn(
+                    "flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border transition-all",
                     includeSources
-                      ? "bg-purple-500/20 border-purple-500/40 text-purple-300"
-                      : "bg-white/5 border-white/10 text-white/90 hover:bg-white/10"
-                  }`}
-                  aria-label="Toggle source citations in answers"
+                      ? "bg-purple-500/20 border-purple-500/40 text-purple-200"
+                      : "bg-white/5 border-white/10 text-white/90 hover:bg-white/10",
+                  )}
                 >
-                  <BookOpen className="w-3 h-3" aria-hidden />
-                  <span className="hidden sm:inline">Sources</span>
+                  <BookOpen className="w-3 h-3" />
+                  <span className="hidden sm:inline">{t.chat.sources}</span>
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="bottom" align="center">
-                <p className="font-medium text-white">Sources</p>
-                <p className="mt-1 text-[11px] text-white/80 leading-snug">
-                  When on, the app asks the backend to attach citation snippets
-                  from your PDF to each reply (when the model returns them).
-                  Turn off for shorter responses.
-                </p>
+              <TooltipContent side="bottom">
+                {t.chat.sourcesCardTitle}
               </TooltipContent>
             </Tooltip>
 
-            {/* Streaming toggle */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !useStreaming;
-                    setUseStreaming(next);
-                    if (next) appToast.streamingEnabled();
-                    else appToast.streamingDisabled();
-                  }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border transition-all ${
-                    useStreaming
-                      ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                      : "bg-white/5 border-white/10 text-white/90 hover:bg-white/10"
-                  }`}
-                  aria-label="Toggle answer streaming"
-                >
-                  <Radio className="w-3 h-3" aria-hidden />
-                  <span className="hidden sm:inline">Stream</span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" align="center">
-                <p className="font-medium text-white">Stream</p>
-                <p className="mt-1 text-[11px] text-white/80 leading-snug">
-                  When on, answers stream over the network token-by-token (SSE)
-                  for a live typing effect. When off, you get one JSON response
-                  after the model finishes.
-                </p>
-              </TooltipContent>
-            </Tooltip>
+            {/* 流式输出开关 */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !useStreaming;
+                setUseStreaming(next);
+                if (next) appToast.streamingEnabled();
+                else appToast.streamingDisabled();
+              }}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs border transition-all",
+                useStreaming
+                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200"
+                  : "bg-white/5 border-white/10 text-white/90 hover:bg-white/10",
+              )}
+            >
+              <Radio className="w-3 h-3" />
+              <span className="hidden sm:inline">{t.chat.stream}</span>
+            </button>
 
             <ModelSelector
               value={selectedModel}
               onChange={(model: AIModel) => {
                 setSelectedModel(model.id);
-                setModelMeta({ name: model.name, provider: model.provider });
                 appToast.modelSelected(model);
               }}
               disabled={isLoading}
@@ -611,7 +587,7 @@ export function ChatContainer() {
         </div>
       </ScrollReveal>
 
-      {/* Previous sessions panel */}
+      {/* 历史会话抽屉 */}
       <AnimatePresence>
         {showSessions && (
           <motion.div
@@ -621,109 +597,61 @@ export function ChatContainer() {
             className="mb-4"
           >
             <GlassCard variant="default" padding="sm">
-              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-white">
-                    <span className="inline-flex items-center gap-2">
-                      <History className="h-4 w-4 shrink-0 text-purple-400" />
-                      Saved Chat Sessions
-                    </span>
-                    <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-white/90">
-                      ({sessions.length})
-                    </span>
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-300">
-                    Saved rows are chat history in IndexedDB on this device
-                    only. Clearing site data removes them; other devices won't
-                    see these threads. The list does not include the server-side
-                    PDF index (anonymous session); that index can be removed
-                    after about {SESSION_INDEX_RETENTION_DAYS} days without use
-                    (and on server cleanup)—re-upload the PDF if retrieval feels
-                    off.
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 sm:pt-0.5">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-white">
+                  <History className="h-4 w-4 text-purple-400" />
+                  {t.chat.sessions} ({sessions.length})
+                </h3>
+                <div className="flex items-center gap-3 text-xs">
                   {sessions.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setClearAllOpen(true)}
-                      className="text-xs text-white/75 decoration-white/50 underline-offset-2 transition-colors hover:text-white hover:underline"
+                      className="text-rose-300 hover:underline"
                     >
-                      Clear all
+                      {t.chat.clearChat}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setShowSessions(false)}
-                    className="text-xs text-white/75 decoration-white/50 underline-offset-2 transition-colors hover:text-white hover:underline"
+                    className="text-slate-300 hover:text-white"
                   >
-                    close
+                    ✕
                   </button>
                 </div>
               </div>
               {sessions.length === 0 ? (
-                <p className="text-xs text-slate-300">
-                  No saved sessions yet. Chat with a PDF and your history will
-                  be saved here.
-                </p>
+                <p className="text-xs text-slate-300">—</p>
               ) : (
-                <div className="max-h-[min(22rem,50vh)] space-y-2 overflow-y-auto scrollbar-hide">
-                  {sessions.map((s) => {
-                    const lastWithModel = [...s.entries]
-                      .reverse()
-                      .find((e) => e.modelUsed);
-                    const lastSources =
-                      [...s.entries].reverse().find((e) => e.sources?.length)
-                        ?.sources?.length ?? 0;
-                    const updated = new Date(s.updatedAt);
-                    return (
-                      <div
-                        key={s.pdfName}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
+                <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                  {sessions.map((s) => (
+                    <div
+                      key={s.pdfName}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreSession(s)}
+                        className="flex-1 text-left min-w-0"
                       >
-                        <button
-                          onClick={() => handleRestoreSession(s)}
-                          className="flex-1 text-left min-w-0"
-                        >
-                          <p className="text-sm text-white truncate">
-                            {s.pdfName}
-                          </p>
-                          <p className="text-xs text-slate-300">
-                            {s.entries.length} message
-                            {s.entries.length !== 1 ? "s" : ""}
-                            {" · "}
-                            {updated.toLocaleString(undefined, {
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                            })}
-                          </p>
-                          {(lastWithModel?.modelUsed || lastSources > 0) && (
-                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                              {lastWithModel?.modelUsed && (
-                                <span>Model: {lastWithModel.modelUsed}</span>
-                              )}
-                              {lastWithModel?.modelUsed && lastSources > 0
-                                ? " · "
-                                : ""}
-                              {lastSources > 0 && (
-                                <span>
-                                  {lastSources} cited source
-                                  {lastSources !== 1 ? "s" : ""}
-                                </span>
-                              )}
-                            </p>
-                          )}
-                        </button>
-                        <button
-                          onClick={() => setSessionToDelete(s.pdfName)}
-                          className="text-slate-300 hover:text-red-400 transition-colors shrink-0 p-1"
-                          title="Delete session"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
+                        <p className="truncate text-sm text-white">
+                          {s.pdfName}
+                        </p>
+                        <p className="text-[11px] text-slate-300">
+                          {s.entries.length} msgs ·{" "}
+                          {new Date(s.updatedAt).toLocaleString()}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSessionToDelete(s.pdfName)}
+                        className="p-1 text-slate-300 hover:text-rose-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </GlassCard>
@@ -731,47 +659,43 @@ export function ChatContainer() {
         )}
       </AnimatePresence>
 
-      {/* PDF Upload Section */}
-      <div ref={uploadSectionRef} className="w-full min-w-0">
-        <ScrollReveal
-          direction="down"
-          once={false}
-          delay={0.06}
-          className="mb-6 w-full min-w-0"
-        >
-          <PDFUpload
-            onUpload={uploadPDF}
-            isUploading={isUploading}
-            isLoaded={isLoaded}
-            fileName={fileName ?? undefined}
-            chunksCreated={chunksCreated ?? undefined}
-            error={uploadError}
-            onReset={handleResetUpload}
-            isExpanded={isUploadExpanded}
-            onToggleExpand={() => setIsUploadExpanded((v) => !v)}
-          />
-        </ScrollReveal>
+      {/* 多文档知识库面板 */}
+      <div className="mb-5 w-full min-w-0">
+        <KnowledgeBasePanel
+          documents={documents}
+          selectedDocIds={selectedDocIds}
+          isUploading={isUploading}
+          isReindexing={isReindexing}
+          uploadError={uploadError}
+          isExpanded={isKbExpanded}
+          onToggleExpand={() => setIsKbExpanded((v) => !v)}
+          onUploadFiles={handleUploadFiles}
+          onToggleDocSelection={handleToggleDocSelection}
+          onSelectAllDocs={handleSelectAllDocs}
+          onDeleteDoc={handleDeleteDoc}
+          onClearAllDocs={handleClearAllDocs}
+          onReindexDocs={handleReindexDocs}
+          onLoadDemoKB={handleLoadDemoKB}
+        />
       </div>
 
-      {/* Chat Messages Area */}
+      {/* 对话主区域 */}
       <div className="w-full min-w-0 min-h-0">
         <GlassCard
           variant="default"
           padding="none"
           className="flex min-w-0 flex-col border-emerald-600/40"
         >
-          {/* Toolbar */}
           {chatHistory.length > 0 && (
-            <div className="flex items-center justify-between px-2 sm:px-6 py-2 border-b border-white/10">
-              <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2 px-3 sm:px-6 py-2 border-b border-white/10 flex-wrap">
+              <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
                 <p className="text-xs text-slate-200 truncate">
-                  {activeSessionName ?? fileName ?? "Current PDF"}
+                  {primarySessionKey ?? t.brand.fullName}
                 </p>
-                <p className="text-[11px] text-slate-300 truncate">
-                  {chatHistory.length} message
-                  {chatHistory.length !== 1 ? "s" : ""}
-                  {latestMetaLabel ? ` · ${latestMetaLabel}` : ""}
-                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-200 tabular-nums">
+                  {t.chat.sessionCostLabel}: {sessionTotals.tokens.toLocaleString()} tok · $
+                  {sessionTotals.cost.toFixed(5)}
+                </span>
               </div>
               <div className="flex items-center gap-1">
                 <Button
@@ -781,31 +705,34 @@ export function ChatContainer() {
                   onClick={handleExport}
                   icon={<Download className="w-3 h-3" />}
                 >
-                  Export
+                  {t.chat.exportChat}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-xs text-white/90 hover:text-white h-7 px-2"
-                  onClick={handleClearToolbarChat}
+                  onClick={() => {
+                    clearHistory();
+                    appToast.chatCleared();
+                  }}
                   icon={<Trash2 className="w-3 h-3" />}
                 >
-                  Clear
+                  {t.chat.clearChat}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-xs text-white/90 hover:text-white h-7 px-2"
-                  onClick={handleResetUpload}
+                  onClick={() => void handleClearAllDocs()}
                   icon={<RotateCcw className="w-3 h-3" />}
                 >
-                  New PDF
+                  {t.chat.resetKb}
                 </Button>
               </div>
             </div>
           )}
 
-          {/* Messages scrollable area */}
+          {/* 消息滚动列表 */}
           <div
             ref={messagesScrollRef}
             onScroll={handleMessagesScroll}
@@ -813,46 +740,35 @@ export function ChatContainer() {
               "p-4 sm:p-6 space-y-4",
               chatHistory.length === 0 && !streamingAnswer
                 ? "overflow-y-hidden"
-                : "max-h-[min(28rem,58dvh)] overflow-y-auto",
+                : "max-h-[min(32rem,62dvh)] overflow-y-auto",
             )}
           >
             {chatHistory.length === 0 && !streamingAnswer ? (
-              <div className="flex flex-col items-center justify-center text-center">
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-500/10 to-white/5 border border-white/15 mb-4">
-                    <MessageSquare className="w-10 h-10 text-purple-300/90" />
+              <div className="flex flex-col items-center justify-center text-center py-6">
+                <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-500/10 to-white/5 border border-white/15 mb-4">
+                  <MessageSquare className="w-10 h-10 text-purple-300/90" />
+                </div>
+                <h3 className="text-base sm:text-lg font-semibold text-white/95 mb-2">
+                  {isLoaded ? t.chat.kbReady : t.chat.kbEmpty}
+                </h3>
+                {isLoaded && (
+                  <div className="mt-4 flex flex-wrap justify-center gap-2 max-w-4xl">
+                    {suggestions.map((suggestion) => (
+                      <button
+                        type="button"
+                        key={suggestion}
+                        onClick={() => handleSend(suggestion)}
+                        className="px-3 py-2 rounded-2xl bg-white/[0.06] border border-purple-500/20 text-xs text-white/90 hover:bg-white/10 hover:border-purple-400/35 transition-colors"
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
                   </div>
-                  <h3 className="text-base sm:text-lg font-semibold text-white/95 mb-2 tracking-tight">
-                    {isLoaded ? "Ready to chat!" : "No PDF uploaded yet"}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-white/90/95 max-w-7xl leading-relaxed">
-                    {isLoaded
-                      ? "Ask anything about your document. The pipeline retrieves context, then your chosen model answers—with automatic fallback if a provider is unavailable."
-                      : "Upload a PDF document to start asking questions about its content."}
-                  </p>
-                  {isLoaded && (
-                    <div className="mt-5 flex flex-wrap justify-center gap-2 max-w-7xl">
-                      {[
-                        "Summarize this document",
-                        "What are the key points?",
-                        "Explain the main topic",
-                        "List all important sections",
-                      ].map((suggestion) => (
-                        <button
-                          type="button"
-                          key={suggestion}
-                          onClick={() => handleSend(suggestion)}
-                          className="px-3 py-2 rounded-2xl bg-white/[0.06] border border-purple-500/20 text-xs text-white/90 hover:bg-white/10 hover:border-purple-400/35 active:scale-[0.98] transition-colors duration-200 text-left leading-snug max-w-[11rem] sm:max-w-none"
-                        >
-                          {suggestion}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                )}
               </div>
             ) : (
               chatHistory.map((entry: ChatEntry, index: number) => (
                 <React.Fragment key={getChatEntryReactKey(entry, index)}>
-                  {/* Render as user/assistant pair for each historical turn */}
                   <ChatMessage
                     role="user"
                     content={entry.question}
@@ -866,7 +782,22 @@ export function ChatContainer() {
                     index={index * 2 + 1}
                     isLatest={index === chatHistory.length - 1 && !isLoading}
                     sources={entry.sources}
+                    sourceDetails={entry.sourceDetails}
+                    pipelineTrace={entry.pipelineTrace}
                     modelUsed={entry.modelUsed}
+                    retrievalMs={entry.retrievalMs}
+                    totalTokens={entry.totalTokens}
+                    estimatedCostUsd={entry.estimatedCostUsd}
+                    lowConfidence={entry.lowConfidence}
+                    needsHumanHandoff={entry.needsHumanHandoff}
+                    onContactHuman={() =>
+                      setHandoffModal({
+                        open: true,
+                        question: entry.question,
+                        aiAnswer: entry.answer,
+                        reason: entry.handoffReason || "user_requested",
+                      })
+                    }
                   />
                 </React.Fragment>
               ))
@@ -882,54 +813,125 @@ export function ChatContainer() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Chat error display */}
           {chatError && (
-            <div className="px-2 sm:px-6 pb-3">
-              <div className="rounded-xl bg-rose-950/40 border border-rose-500/25 px-3 py-2.5 text-rose-100/90 text-xs sm:text-sm leading-relaxed max-h-36 overflow-y-auto scrollbar-hide">
+            <div className="px-3 sm:px-6 pb-3">
+              <div className="rounded-xl bg-rose-950/40 border border-rose-500/25 px-3 py-2.5 text-rose-100/90 text-xs sm:text-sm">
                 {chatError}
               </div>
             </div>
           )}
 
-          {/* Input area — hidden when viewing a restored session with no PDF loaded */}
-          {isLoaded && (
-            <div className="w-full min-w-0 p-4 sm:p-6 border-t border-white/10">
-              {isLoading && useStreaming ? (
-                <div className="flex w-full justify-center">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={cancelStream}
-                    icon={<StopCircle className="w-4 h-4" />}
-                  >
-                    Stop generating
-                  </Button>
-                </div>
-              ) : (
-                <ChatInput
-                  onSend={handleSend}
-                  disabled={!isLoaded}
-                  isLoading={isLoading}
-                />
-              )}
+          {/* 底部输入框 + 3 个一键快捷体验按钮 */}
+          <div className="w-full min-w-0 p-4 sm:p-5 border-t border-white/10 space-y-2.5">
+            {isLoading && useStreaming ? (
+              <div className="flex w-full justify-center">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={cancelStream}
+                  icon={<StopCircle className="w-4 h-4" />}
+                >
+                  {t.chat.stopGenerating}
+                </Button>
+              </div>
+            ) : (
+              <ChatInput
+                onSend={handleSend}
+                disabled={!isLoaded}
+                isLoading={isLoading}
+                placeholder={
+                  isLoaded
+                    ? t.chat.askPlaceholder
+                    : t.chat.askPlaceholderEmpty
+                }
+              />
+            )}
+
+            {/* 聊天框下方 3 个一键快捷体验按钮（3 秒走通流式回答、原文溯源与转人工闭环） */}
+            <div className="flex items-center gap-2 flex-wrap pt-0.5">
+              <span className="text-[11px] text-slate-400">
+                {locale === "zh" ? "一键体验：" : "Quick try:"}
+              </span>
+              {[
+                {
+                  q:
+                    locale === "zh"
+                      ? "你们的 30 天退换货政策是什么？"
+                      : "What is your 30-day return policy?",
+                  isHandoff: false,
+                },
+                {
+                  q:
+                    locale === "zh"
+                      ? "寄到美国的物流需要几天？"
+                      : "How long does shipping to the US take?",
+                  isHandoff: false,
+                },
+                {
+                  q:
+                    locale === "zh"
+                      ? "我想转人工客服"
+                      : "I want to talk to a human agent",
+                  isHandoff: true,
+                },
+              ].map((btn) => (
+                <button
+                  key={btn.q}
+                  type="button"
+                  disabled={isLoading || isUploading}
+                  onClick={() => {
+                    if (btn.isHandoff) {
+                      setHandoffModal({
+                        open: true,
+                        question: btn.q,
+                        reason: "user_requested",
+                      });
+                      return;
+                    }
+                    void (async () => {
+                      if (!isLoaded) {
+                        await handleLoadDemoKB();
+                      }
+                      shouldAutoScrollRef.current = true;
+                      setIsKbExpanded(false);
+                      if (useStreaming) {
+                        sendMessageStreaming(
+                          btn.q,
+                          selectedModel,
+                          includeSources,
+                          retrievalMode,
+                        );
+                      } else {
+                        await sendMessage(
+                          btn.q,
+                          selectedModel,
+                          includeSources,
+                          retrievalMode,
+                        );
+                      }
+                    })();
+                  }}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
+                    btn.isHandoff
+                      ? "border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                      : "border-[#2d3545] bg-[#141820] text-slate-300 hover:bg-[#1e2430] hover:text-white",
+                  )}
+                >
+                  {btn.q}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
         </GlassCard>
       </div>
 
       <ConfirmAlertDialog
         open={clearAllOpen}
         onOpenChange={setClearAllOpen}
-        title="Clear all saved sessions?"
-        description={
-          <>
-            This permanently deletes{" "}
-            <strong className="text-white">{sessions.length}</strong> saved chat
-            session{sessions.length === 1 ? "" : "s"} from IndexedDB in this
-            browser. Exports on disk are not changed.
-          </>
-        }
-        confirmLabel="Clear all"
+        title={t.chat.clearChat}
+        description={`${sessions.length} saved session(s) will be permanently deleted from IndexedDB.`}
+        confirmLabel={t.chat.clearChat}
         destructive
         onConfirm={handleClearAllConfirmed}
       />
@@ -938,25 +940,22 @@ export function ChatContainer() {
         onOpenChange={(open) => {
           if (!open) setSessionToDelete(null);
         }}
-        title="Delete this saved session?"
-        description={
-          sessionToDelete ? (
-            <>
-              Remove saved messages for{" "}
-              <span className="font-medium text-white">{sessionToDelete}</span>.
-              It disappears from the saved list; the current chat view only
-              changes if this PDF is the one you have open.
-            </>
-          ) : (
-            ""
-          )
-        }
-        confirmLabel="Delete"
+        title={t.chat.kbDeleteDoc}
+        description={sessionToDelete ?? ""}
+        confirmLabel={t.chat.kbDeleteDoc}
         destructive
         onConfirm={async () => {
           const key = sessionToDelete;
           if (key) await handleDeleteSession(key);
         }}
+      />
+      <HumanHandoffModal
+        open={handoffModal.open}
+        onClose={() => setHandoffModal((prev) => ({ ...prev, open: false }))}
+        defaultQuestion={handoffModal.question}
+        aiAnswer={handoffModal.aiAnswer}
+        reason={handoffModal.reason}
+        sourceChannel="web"
       />
     </div>
   );

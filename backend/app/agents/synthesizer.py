@@ -63,10 +63,16 @@ class SynthesizerAgent(BaseAgent):
             context_docs=chunks,
             model=model
         )
-        
-        # Store metadata in context
+
+        # Store metadata & token/cost usage in context
         context["model_used"] = model_used
         context["llm_processing_time"] = processing_time
         context["answer_length"] = len(answer)
-        
+        usage = getattr(self.llm_service, "last_usage_metrics", None) or {}
+        if usage:
+            context["prompt_tokens"] = int(usage.get("prompt_tokens", 0))
+            context["completion_tokens"] = int(usage.get("completion_tokens", 0))
+            context["total_tokens"] = int(usage.get("total_tokens", 0))
+            context["estimated_cost_usd"] = float(usage.get("estimated_cost_usd", 0.0))
+
         return answer

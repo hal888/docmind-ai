@@ -67,23 +67,30 @@ class ValidatorAgent(BaseAgent):
             answer = answer[:self.max_answer_length] + "..."
             validation_issues.append("answer_truncated")
 
-        # Check for common failure patterns
-        # This helps frontends label "uncertain" responses without parsing full text.
+        # Check for common failure patterns (English + Chinese)
+        # This helps frontends label "uncertain" responses and prompt human handoff.
         failure_indicators = [
             "I cannot find",
             "I don't have information",
             "not mentioned in the document",
-            "no information available"
+            "no information available",
+            "无法在文档中找到",
+            "文档中未提及",
+            "未找到相关信息",
+            "建议转人工",
         ]
-        
+
         is_uncertain = any(
             indicator.lower() in answer.lower()
             for indicator in failure_indicators
         )
-        
+
         # Update context with validation results
         context["validation_passed"] = len(validation_issues) == 0
         context["validation_issues"] = validation_issues
         context["is_uncertain_answer"] = is_uncertain
-        
+        if is_uncertain and not context.get("needs_human_handoff"):
+            context["needs_human_handoff"] = True
+            context["handoff_reason"] = "uncertain_answer"
+
         return answer
