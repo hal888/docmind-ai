@@ -391,7 +391,7 @@ export function WidgetPage() {
             e.preventDefault();
             askQuestion(input);
           }}
-          className="flex items-center gap-2 px-3 pt-2.5 pb-1.5"
+          className="flex items-center gap-2 px-3 pt-2.5 pb-2"
         >
           <input
             type="text"
@@ -418,52 +418,6 @@ export function WidgetPage() {
             <Send className="h-3.5 w-3.5" />
           </button>
         </form>
-        {/* 聊天框下方 3 个一键快捷体验按钮（3 秒走通流式回答、原文溯源与转人工闭环） */}
-        <div className="px-3 pb-2 flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            disabled={isLoading || !kbReady}
-            onClick={() =>
-              askQuestion(
-                isZh
-                  ? "你们的 30 天退换货政策是什么？"
-                  : "What is your 30-day return policy?",
-              )
-            }
-            className="rounded-md border border-[#2d3545] bg-[#181c25] hover:bg-[#222836] px-2 py-1 text-[10px] text-slate-300 hover:text-white transition-colors disabled:opacity-50"
-          >
-            {isZh ? "30 天退换货政策？" : "30-day return policy?"}
-          </button>
-          <button
-            type="button"
-            disabled={isLoading || !kbReady}
-            onClick={() =>
-              askQuestion(
-                isZh
-                  ? "寄到美国的物流需要几天？"
-                  : "How long does shipping to the US take?",
-              )
-            }
-            className="rounded-md border border-[#2d3545] bg-[#181c25] hover:bg-[#222836] px-2 py-1 text-[10px] text-slate-300 hover:text-white transition-colors disabled:opacity-50"
-          >
-            {isZh ? "美国物流几天到？" : "Shipping to the US?"}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setHandoffState({
-                open: true,
-                question: isZh
-                  ? "我想转人工客服咨询订单与售后问题"
-                  : "I want to talk to a human agent",
-                reason: "user_requested",
-              })
-            }
-            className="rounded-md border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-1 text-[10px] text-amber-200 transition-colors"
-          >
-            {isZh ? "我想转人工客服" : "Talk to a human agent"}
-          </button>
-        </div>
         <div className="pb-1.5 text-center text-[10px] text-slate-500">
           {isZh ? "由 DocMind AI 智析知识库提供支持" : "Powered by DocMind AI · Grounded RAG"}
         </div>

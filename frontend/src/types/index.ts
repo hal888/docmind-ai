@@ -322,8 +322,7 @@ export const AI_MODELS: AIModel[] = [
     id: "openai/gpt-oss-20b:free",
     name: "GPT-OSS 20B (free)",
     provider: "openrouter",
-    description: "Default free OpenRouter model for RAG chat",
-    isDefault: true,
+    description: "Free OpenRouter model for RAG chat",
   },
   {
     id: "google/gemma-4-26b-a4b-it:free",
@@ -347,7 +346,8 @@ export const AI_MODELS: AIModel[] = [
     id: "deepseek-chat",
     name: "DeepSeek Chat (V3)",
     provider: "deepseek",
-    description: "High-value DeepSeek V3 via api.deepseek.com",
+    description: "Default high-value DeepSeek V3 via api.deepseek.com",
+    isDefault: true,
   },
   {
     id: "deepseek-reasoner",

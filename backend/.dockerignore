@@ -1,4 +1,5 @@
 .git
+data/
 faiss_index/
 .env
 .env.*

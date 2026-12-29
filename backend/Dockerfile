@@ -32,8 +32,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Writable dirs for FAISS + HF/torch caches; non-root — playbook §1.7
-RUN mkdir -p documents uploads faiss_index faiss_index/sessions .cache/huggingface .cache/transformers \
+# Writable dirs for FAISS + SQLite data + HF/torch caches; non-root — playbook §1.7
+RUN mkdir -p data documents uploads faiss_index faiss_index/sessions .cache/huggingface .cache/transformers \
     && groupadd --system --gid 10001 appgroup \
     && useradd --system --uid 10001 --gid appgroup --home-dir /app --no-create-home appuser \
     && chown -R appuser:appgroup /app

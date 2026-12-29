@@ -420,6 +420,54 @@ class TestCommercialFeatures(unittest.TestCase):
         self.assertEqual(tg_alert["chat_id"], "-100888")
         self.assertIn("82.0%", tg_alert["text"])
 
+    def test_vector_store_embedding_meta_and_self_healing_search(self) -> None:
+        """验证磁盘索引持久化 embedding_meta.json，且当旧索引绑定异常 Embedding 时可自动重建自愈。"""
+        import json
+        from unittest.mock import patch
+        from langchain_core.documents import Document
+        from app.services.embedding_clients import LocalHashEmbeddings
+        from app.services.vector_store import VectorStoreService
+
+        class _BrokenEmbeddings(LocalHashEmbeddings):
+            def embed_query(self, text: str) -> list[float]:
+                raise RuntimeError("Simulated 402 / dimension mismatch")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            session_id = "22222222-2222-4222-8222-222222222222"
+            with patch.object(
+                VectorStoreService,
+                "sessions_directory",
+                staticmethod(lambda: tmpdir),
+            ):
+                svc = VectorStoreService(session_id)
+                docs = [
+                    Document(
+                        page_content="支持签收后 30 天无理由退换货，3-5 个工作日退款。",
+                        metadata={"doc_id": "d1", "source": "faq_zh.csv", "page": "Row 1", "lang": "zh"},
+                    )
+                ]
+                # 强制使用 LocalHashEmbeddings 离线构建（不触发联网）
+                with patch.object(svc, "_embedding_candidates", return_value=[]), patch.object(
+                    svc, "_make_local_cpu_embeddings", side_effect=RuntimeError("skip local cpu")
+                ):
+                    svc.create_from_documents(docs)
+
+                meta_file = os.path.join(tmpdir, session_id, "embedding_meta.json")
+                self.assertTrue(os.path.exists(meta_file))
+                with open(meta_file, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual(saved["provider"], "local_hash")
+
+                # 模拟旧索引绑了坏掉的 Embedding（例如 0 余额 OpenRouter 或维度不匹配）
+                assert svc.vectorstore is not None
+                svc.vectorstore.embedding_function = _BrokenEmbeddings()
+                with patch.object(svc, "_embedding_candidates", return_value=[]), patch.object(
+                    svc, "_make_local_cpu_embeddings", side_effect=RuntimeError("skip local cpu")
+                ):
+                    hits = svc.hybrid_search("30 天退换货政策", k=2)
+                self.assertGreaterEqual(len(hits), 1)
+                self.assertIn("30 天无理由退换货", hits[0].page_content)
+
 
 if __name__ == "__main__":
     unittest.main()

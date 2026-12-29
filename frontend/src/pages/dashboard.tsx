@@ -1473,14 +1473,29 @@ export function DashboardPage() {
                 <h2 className="text-sm font-semibold text-white">
                   {t.dashboard.tabWidget}
                 </h2>
-                <a
-                  href={`/widget?lang=${locale}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
-                >
-                  {t.dashboard.previewWidget} <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <a
+                    href={`/widget-embed-demo.html?${new URLSearchParams({
+                      lang: locale,
+                      brand: widgetBrand,
+                      accent: widgetAccent,
+                      greeting: widgetGreeting,
+                    }).toString()}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300"
+                  >
+                    {t.dashboard.previewEmbedDemo} <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                  <a
+                    href={`/widget?lang=${locale}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+                  >
+                    {t.dashboard.previewWidget} <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
               </div>
 
               <div className="space-y-3">

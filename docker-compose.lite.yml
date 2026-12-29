@@ -1,0 +1,47 @@
+# ---------------------------------------------------------------------------
+# DocMind AI — 2C2G Ultra-Lite Docker Compose (Single Backend Container)
+#
+# Ideal for 2C2G servers already running multiple Docker services + host Nginx:
+# - Only runs 1 lightweight backend container (~150MB RAM, ~350MB image, no torch)
+# - Binds ONLY to host loopback 127.0.0.1:18082 -> container :3000
+# - Frontend dist/ is built locally and served directly by host Nginx
+#   (see deploy/nginx-host-docmind-lite.conf.example)
+# ---------------------------------------------------------------------------
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.lite
+    container_name: docmind-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: "3000"
+      MAX_VECTOR_SESSIONS: "${MAX_VECTOR_SESSIONS:-16}"
+    ports:
+      - "127.0.0.1:${DOCMIND_PORT:-18082}:3000"
+    volumes:
+      - docmind-faiss:/app/faiss_index
+      - docmind-data:/app/data
+    networks:
+      - docmind-net
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  docmind-net:
+    name: docmind-net
+    driver: bridge
+
+volumes:
+  docmind-faiss:
+    name: docmind-faiss
+  docmind-data:
+    name: docmind-data
+

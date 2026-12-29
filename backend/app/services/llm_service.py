@@ -125,6 +125,8 @@ Answer (in English): """
             model=model_id,
             temperature=self.settings.temperature,
             max_tokens=self.settings.max_tokens,  # pyright: ignore[reportCallIssue]
+            timeout=15.0,
+            max_retries=0,
         )
 
     def _find_provider_for_model(self, model: str) -> AIProvider | None:

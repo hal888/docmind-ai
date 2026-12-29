@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocMind AI — 1-Line Floating Chat Widget Embed Demo</title>
+  <style>
+    :root {
+      --bg: #11141a;
+      --surface: #181c25;
+      --surface-hover: #1e2430;
+      --border: #2b3240;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --ok: #34d399;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --warn-text: #fcd34d;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: var(--text);
+      line-height: 1.6;
+      padding-bottom: 96px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: rgba(37, 99, 235, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(37, 99, 235, 0.35);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 9999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background: #64748b;
+    }
+
+    .status-dot.ready {
+      background: var(--ok);
+    }
+
+    .status-dot.offline {
+      background: #f59e0b;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .lang-switch button {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    .lang-switch button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .banner {
+      display: none;
+      margin-top: 20px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 13px;
+    }
+
+    .banner.visible {
+      display: block;
+    }
+
+    .banner code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    .hero {
+      padding: 36px 0 28px;
+    }
+
+    .hero h1 {
+      font-size: clamp(24px, 4vw, 34px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      color: var(--muted);
+      max-width: 680px;
+      font-size: 15px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--surface-hover);
+      border-color: #3b4456;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    section {
+      margin-top: 28px;
+    }
+
+    section h2 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: #93c5fd;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+
+    .card p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .code-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .code-header span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    pre {
+      background: #0d1016;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      line-height: 1.55;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span id="header-brand">AURA Audio</span>
+        <span class="brand-badge" data-i18n="badge">第三方网站嵌入示例</span>
+      </div>
+      <div class="header-actions">
+        <span class="status-pill" id="widget-status">
+          <span class="status-dot" id="widget-dot"></span>
+          <span id="widget-status-text" data-i18n="statusChecking">检测挂件状态...</span>
+        </span>
+        <div class="lang-switch" role="group" aria-label="Language switch">
+          <button type="button" id="btn-zh" class="active">中文</button>
+          <button type="button" id="btn-en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="banner" id="offline-banner" data-i18n-html="offlineHint">
+      未检测到 <code>widget.js</code>。请先启动 DocMind AI 前端与后端服务（<code>cd frontend &amp;&amp; npm run dev</code>），或将脚本地址替换为您的线上部署域名后刷新。
+    </div>
+
+    <main>
+      <div class="hero">
+        <h1 data-i18n="heroTitle">1 行代码嵌入 DocMind AI 悬浮客服挂件</h1>
+        <p data-i18n="heroDesc">
+          这是一个独立的第三方 HTML 页面示例，通过单行 &lt;script&gt; 标签在右下角挂载 DocMind AI 悬浮聊天挂件，并演示宿主页面如何通过 window.DocMindWidget API 与客服窗口双向联动。
+        </p>
+        <div class="controls">
+          <button type="button" class="btn btn-primary" id="btn-open" data-i18n="btnOpen">打开悬浮客服</button>
+          <button type="button" class="btn" id="btn-close" data-i18n="btnClose">收起客服</button>
+          <button type="button" class="btn" id="btn-toggle" data-i18n="btnToggle">切换开合</button>
+          <button type="button" class="btn" id="btn-hide" data-i18n="btnHide">暂时隐藏挂件</button>
+          <button type="button" class="btn" id="btn-show" data-i18n="btnShow">重新显示挂件</button>
+        </div>
+      </div>
+
+      <section>
+        <h2 data-i18n="scenarioTitle">场景化快捷提问（调用 window.DocMindWidget.ask）</h2>
+        <div class="grid">
+          <div class="card">
+            <div>
+              <div class="card-tag" data-i18n="card1Tag">退换货政策</div>
+              <h3 data-i18n="card1Title">30 天无理由退换货</h3>
+              <p data-i18n="card1Desc">直接向 AI 客服询问退货条件、运费承担与退款时效。</p>
+            </div>
+            <button type="button" class="btn" data-ask-key="q1" data-i18n="askBtn">立即提问 →</button>
+          </div>
+
+          <div class="card">
+            <div>
+              <div class="card-tag" data-i18n="card2Tag">国际物流</div>
+              <h3 data-i18n="card2Title">配送时效与关税说明</h3>
+              <p data-i18n="card2Desc">查看美国及国际标准/加急物流的预计送达天数。</p>
+            </div>
+            <button type="button" class="btn" data-ask-key="q2" data-i18n="askBtn">立即提问 →</button>
+          </div>
+
+          <div class="card">
+            <div>
+              <div class="card-tag" data-i18n="card3Tag">产品规格</div>
+              <h3 data-i18n="card3Title">AURA Studio Pro X1 参数</h3>
+              <p data-i18n="card3Desc">查询旗舰降噪耳机的续航时长与主动降噪规格。</p>
+            </div>
+            <button type="button" class="btn" data-ask-key="q3" data-i18n="askBtn">立即提问 →</button>
+          </div>
+
+          <div class="card">
+            <div>
+              <div class="card-tag" data-i18n="card4Tag">防幻觉测试</div>
+              <h3 data-i18n="card4Title">超出知识库的问题</h3>
+              <p data-i18n="card4Desc">验证低置信度自动熔断，拒绝胡编并引导转人工。</p>
+            </div>
+            <button type="button" class="btn" data-ask-key="q4" data-i18n="askBtn">立即提问 →</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 data-i18n="snippetTitle">1 行代码嵌入示例</h2>
+        <div class="code-card">
+          <div class="code-header">
+            <span data-i18n="snippetNote">粘贴到任意 HTML 页面的 &lt;/body&gt; 标签之前即可生效</span>
+            <button type="button" class="btn" id="btn-copy" data-i18n="btnCopy">复制代码</button>
+          </div>
+          <pre id="embed-snippet"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer data-i18n="footer">
+      提示：通过 HTTP/HTTPS 打开时会自动使用当前站点域名加载 widget.js；本地直接双击 HTML 打开时默认连接 http://localhost:5173。
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
+      var appOrigin = params.get("origin") || (isHttp ? window.location.origin : "http://localhost:5173");
+      var widgetBrand = params.get("brand") || "AURA AI Support";
+      var widgetAccent = params.get("accent") || "#2563eb";
+      var widgetGreeting = params.get("greeting") || "";
+      var initialLang = params.get("lang") === "en" ? "en" : "zh";
+
+      if (/^#[0-9a-fA-F]{3,8}$/.test(widgetAccent)) {
+        document.documentElement.style.setProperty("--accent", widgetAccent);
+      }
+
+      var I18N = {
+        zh: {
+          badge: "第三方网站嵌入示例",
+          statusChecking: "检测挂件状态...",
+          statusReady: "挂件已就绪",
+          statusOffline: "挂件未加载",
+          offlineHint:
+            "未检测到 <code>widget.js</code>。请先启动 DocMind AI 前端与后端服务（<code>cd frontend &amp;&amp; npm run dev</code>），或将脚本地址替换为您的线上部署域名后刷新。",
+          heroTitle: "1 行代码嵌入 DocMind AI 悬浮客服挂件",
+          heroDesc:
+            "这是一个独立的第三方 HTML 页面示例，通过单行 <script> 标签在右下角挂载 DocMind AI 悬浮聊天挂件，并演示宿主页面如何通过 window.DocMindWidget API 与客服窗口双向联动。",
+          btnOpen: "打开悬浮客服",
+          btnClose: "收起客服",
+          btnToggle: "切换开合",
+          btnHide: "暂时隐藏挂件",
+          btnShow: "重新显示挂件",
+          scenarioTitle: "场景化快捷提问（调用 window.DocMindWidget.ask）",
+          card1Tag: "退换货政策",
+          card1Title: "30 天无理由退换货",
+          card1Desc: "直接向 AI 客服询问退货条件、运费承担与退款时效。",
+          card2Tag: "国际物流",
+          card2Title: "配送时效与关税说明",
+          card2Desc: "查看美国及国际标准/加急物流的预计送达天数。",
+          card3Tag: "产品规格",
+          card3Title: "AURA Studio Pro X1 参数",
+          card3Desc: "查询旗舰降噪耳机的续航时长与主动降噪规格。",
+          card4Tag: "防幻觉测试",
+          card4Title: "超出知识库的问题",
+          card4Desc: "验证低置信度自动熔断，拒绝胡编并引导转人工。",
+          askBtn: "立即提问 →",
+          snippetTitle: "1 行代码嵌入示例",
+          snippetNote: "粘贴到任意 HTML 页面的 </body> 标签之前即可生效",
+          btnCopy: "复制代码",
+          btnCopied: "已复制",
+          footer:
+            "提示：通过 HTTP/HTTPS 打开时会自动使用当前站点域名加载 widget.js；本地直接双击 HTML 打开时默认连接 http://localhost:5173。",
+          questions: {
+            q1: "你们的 30 天退换货政策是什么？",
+            q2: "国内和国际物流大概几天送达？",
+            q3: "AURA Studio Pro X1 续航和降噪参数是多少？",
+            q4: "支持用狗狗币支付吗？",
+          },
+        },
+        en: {
+          badge: "Third-Party Embed Demo",
+          statusChecking: "Checking widget...",
+          statusReady: "Widget Ready",
+          statusOffline: "Widget Not Loaded",
+          offlineHint:
+            "<code>widget.js</code> was not detected. Start the DocMind AI frontend &amp; backend (<code>cd frontend &amp;&amp; npm run dev</code>), or replace the script URL with your deployed domain.",
+          heroTitle: "Embed DocMind AI Floating Widget in 1 Line",
+          heroDesc:
+            "This standalone third-party HTML page embeds the DocMind AI floating chat widget in the bottom-right corner with a single <script> tag and demonstrates host-page control via window.DocMindWidget.",
+          btnOpen: "Open Widget",
+          btnClose: "Close Widget",
+          btnToggle: "Toggle Widget",
+          btnHide: "Hide Launcher",
+          btnShow: "Show Launcher",
+          scenarioTitle: "Contextual Quick Questions (window.DocMindWidget.ask)",
+          card1Tag: "Returns",
+          card1Title: "30-Day Return Policy",
+          card1Desc: "Ask about return eligibility, shipping coverage, and refund timelines.",
+          card2Tag: "Shipping",
+          card2Title: "US & International Delivery",
+          card2Desc: "Check estimated transit times for standard and express shipping.",
+          card3Tag: "Specs",
+          card3Title: "AURA Studio Pro X1 Specs",
+          card3Desc: "Query battery life and active noise cancellation specs.",
+          card4Tag: "Guardrail Test",
+          card4Title: "Out-of-Knowledge Question",
+          card4Desc: "Verify anti-hallucination fallback and human-handoff prompt.",
+          askBtn: "Ask Now →",
+          snippetTitle: "1-Line Embed Snippet",
+          snippetNote: "Paste right before the closing </body> tag on any website",
+          btnCopy: "Copy Snippet",
+          btnCopied: "Copied!",
+          footer:
+            "Tip: Automatically loads widget.js from the current origin over HTTP/HTTPS, or defaults to http://localhost:5173 when opened directly via file://.",
+          questions: {
+            q1: "What is your 30-day return policy?",
+            q2: "How fast is US & international shipping?",
+            q3: "What is the battery life of AURA Studio Pro X1?",
+            q4: "Do you accept Dogecoin?",
+          },
+        },
+      };
+
+      var currentLang = initialLang;
+
+      function buildSnippetText() {
+        var lines = [
+          "<script",
+          '  src="' + appOrigin + '/widget.js"',
+          '  data-app-url="' + appOrigin + '"',
+          '  data-brand="' + widgetBrand + '"',
+          '  data-accent="' + widgetAccent + '"',
+        ];
+        if (widgetGreeting) {
+          lines.push('  data-greeting="' + widgetGreeting + '"');
+        }
+        lines.push('  data-auto-demo="true"');
+        lines.push("><\/script>");
+        return lines.join("\n");
+      }
+
+      document.getElementById("embed-snippet").textContent = buildSnippetText();
+
+      function applyLocale(lang) {
+        currentLang = lang === "en" ? "en" : "zh";
+        document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+        var dict = I18N[currentLang];
+
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+        document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n-html");
+          if (dict[key]) el.innerHTML = dict[key];
+        });
+
+        document.getElementById("btn-zh").classList.toggle("active", currentLang === "zh");
+        document.getElementById("btn-en").classList.toggle("active", currentLang === "en");
+
+        updateWidgetStatus();
+
+        if (window.DocMindWidget && window.DocMindWidget.setLocale) {
+          window.DocMindWidget.setLocale(currentLang);
+        }
+      }
+
+      function updateWidgetStatus() {
+        var ready = Boolean(window.DocMindWidget);
+        var dot = document.getElementById("widget-dot");
+        var text = document.getElementById("widget-status-text");
+        var banner = document.getElementById("offline-banner");
+        var dict = I18N[currentLang];
+
+        dot.classList.toggle("ready", ready);
+        dot.classList.toggle("offline", !ready);
+        text.textContent = ready ? dict.statusReady : dict.statusOffline;
+        banner.classList.toggle("visible", !ready);
+      }
+
+      function withWidget(fn) {
+        if (!window.DocMindWidget) {
+          updateWidgetStatus();
+          return;
+        }
+        fn(window.DocMindWidget);
+      }
+
+      document.getElementById("btn-zh").addEventListener("click", function () {
+        applyLocale("zh");
+      });
+      document.getElementById("btn-en").addEventListener("click", function () {
+        applyLocale("en");
+      });
+
+      document.getElementById("btn-open").addEventListener("click", function () {
+        withWidget(function (w) { w.open(); });
+      });
+      document.getElementById("btn-close").addEventListener("click", function () {
+        withWidget(function (w) { w.close(); });
+      });
+      document.getElementById("btn-toggle").addEventListener("click", function () {
+        withWidget(function (w) { w.toggle(); });
+      });
+      document.getElementById("btn-hide").addEventListener("click", function () {
+        withWidget(function (w) { w.hide(); });
+      });
+      document.getElementById("btn-show").addEventListener("click", function () {
+        withWidget(function (w) { w.show(); });
+      });
+
+      document.querySelectorAll("[data-ask-key]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var key = btn.getAttribute("data-ask-key");
+          var question = I18N[currentLang].questions[key];
+          withWidget(function (w) { w.ask(question); });
+        });
+      });
+
+      document.getElementById("btn-copy").addEventListener("click", function () {
+        var snippet = document.getElementById("embed-snippet").textContent;
+        var btn = this;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(snippet).then(function () {
+            btn.textContent = I18N[currentLang].btnCopied;
+            setTimeout(function () {
+              btn.textContent = I18N[currentLang].btnCopy;
+            }, 1500);
+          });
+        }
+      });
+
+      applyLocale(initialLang);
+
+      // 动态注入 DocMind AI 1 行代码悬浮客服脚本
+      var widgetScript = document.createElement("script");
+      widgetScript.src = appOrigin.replace(/\/+$/, "") + "/widget.js";
+      widgetScript.setAttribute("data-app-url", appOrigin);
+      widgetScript.setAttribute("data-brand", widgetBrand);
+      widgetScript.setAttribute("data-accent", widgetAccent);
+      if (widgetGreeting) {
+        widgetScript.setAttribute("data-greeting", widgetGreeting);
+      }
+      widgetScript.setAttribute("data-auto-demo", "true");
+      widgetScript.onload = function () {
+        updateWidgetStatus();
+        if (window.DocMindWidget && window.DocMindWidget.setLocale) {
+          window.DocMindWidget.setLocale(currentLang);
+        }
+      };
+      widgetScript.onerror = function () {
+        updateWidgetStatus();
+      };
+      document.body.appendChild(widgetScript);
+    })();
+  </script>
+</body>
+</html>

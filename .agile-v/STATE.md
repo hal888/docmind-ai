@@ -21,18 +21,18 @@
 
 ## Validation
 
-- 后端：`python -m compileall -q app` 与 `unittest discover -s tests` 全部 **14 项单测通过**（含 `test_commercial_features.py` Cloudflare Turnstile 校验、每日 80% 预算预警去重、单 IP 每日配额、全站当日费用统计、会话级 Webhook 隔离与 `LocalHashEmbeddings` 零联网离线向量兜底）。
+- 后端：`python -m compileall -q app` 与 `unittest discover -s tests` 全部 **15 项单测通过**（含 `test_commercial_features.py` Cloudflare Turnstile 校验、每日 80% 预算预警去重、单 IP 每日配额、全站当日费用统计、会话级 Webhook 隔离、`LocalHashEmbeddings` 零联网离线向量兜底，以及 `embedding_meta.json` 持久化与旧索引 Embedding 失配自动重建自愈）。
 - 前端：`npm run check:frontend`（`tsc --noEmit` + `eslint --max-warnings 0`）与 `npm run build` 全部通过。
 - 线上防刷额度、无感人机校验与 80% 预算自动告警完成：
   - `backend/app/config.py` 与 `.env.example` 新增 `DAILY_BUDGET_USD`、`DAILY_MAX_ASK_GLOBAL`、`DAILY_ASK_LIMIT_PER_IP`、`DAILY_UPLOAD_LIMIT_PER_IP`、`MAX_DOCUMENTS_PER_SESSION`、`BUDGET_ALERT_THRESHOLD=0.8`、`TURNSTILE_SECRET_KEY` 及每小时频控项。
   - `backend/app/services/turnstile.py` + `frontend/src/lib/turnstile.ts` + `frontend/src/lib/api.ts`：接入按需启用的 Cloudflare Turnstile 无感人机校验（`POST /upload` 与 `POST /tickets`），未配置密钥时自动降级放行，不影响本地开发。
   - `backend/app/services/support_store.py` + `webhook_notifier.py` + `routes/chat.py`：新增 `ip_daily_quotas` 与 `daily_alerts` 持久化表；当日费用或总问答达到预算 80% 时，后台守护线程自动复用全局飞书 / Telegram / 企微 / Slack / WhatsApp Webhook 发送预警（按 UTC 日自动去重，每天只发一次）。
 - UI/交互升级完成：
-  - `widget.js` 支持 `show()`/`hide()` 路由级显隐与开合态图标切换，离开 `/` 不再遮挡其他页面。
+  - `widget.js` 支持 `show()`/`hide()` 路由级显隐与开合态图标切换，离开 `/` 不再遮挡其他页面；`/widget` 移除底部输入框下方快捷问题按钮以保持输入区简洁。
   - 新增 `FormattedMessage` 轻量安全 Markdown 渲染器，`/chat` 与 `/widget` 回答气泡优雅呈现加粗/列表/行内代码。
-  - 首页 `/` 升级 3 款定制矢量商品卡片、评分与划线原价；`/chat` 增加本会话累计 Token/费用汇总条、发问自动收起知识库面板与 Toast 反馈；`/dashboard` 重构为 3-Tab 运营控制台（解决率环形进度图、日志/工单状态筛选、Widget Studio 实时所见即所得外观预览）；全站补齐中英双语 i18n。
+  - 首页 `/` 升级 3 款定制矢量商品卡片、评分与划线原价；`/chat` 增加本会话累计 Token/费用汇总条、发问自动收起知识库面板、默认模型改为 `deepseek-chat` 并与后端 `/models` 默认值自动对齐、以及 Toast 反馈；`/dashboard` 重构为 3-Tab 运营控制台（解决率环形进度图、日志/工单状态筛选、Widget Studio 实时所见即所得外观预览）；全站补齐中英双语 i18n。
 
 ## Remaining / Next
 
-- 已完成全部 5 大商业化功能升级、极简 UI 重构、全站中英双语、独立语种多格式演示文档（PDF/MD/CSV）、国内外 5 大安全通知渠道（含零配置仿真预览、不落盘临时测试、脱敏回显、SSRF 白名单、会话级隔离）、线上防刷限流与每日预算熔断、仓库冗余清理，以及 `docs/PRD.md`、`docs/TECHNICAL_DESIGN.md`、`README.md` 全套文档交付。
+- 已完成全部 5 大商业化功能升级、极简 UI 重构、全站中英双语、独立语种多格式演示文档（PDF/MD/CSV）、国内外 5 大安全通知渠道（含零配置仿真预览、不落盘临时测试、脱敏回显、SSRF 白名单、会话级隔离）、线上防刷限流与每日预算熔断、仓库冗余清理，以及 `docs/PRD.md`、`docs/TECHNICAL_DESIGN.md`、`docs/DEPLOYMENT_DOCKER.md`、中英文可切换 `README.md` / `README.zh-CN.md`、独立第三方嵌入示例 `examples/widget-embed-demo.html`（同步托管于 `frontend/public/widget-embed-demo.html` 且在 `/dashboard` 挂件工坊提供直达链接）与双模式 Docker 部署配置（完整双容器 `docker-compose.yml` + 2核2G 极简轻量版 `backend/requirements-lite.txt`、`backend/Dockerfile.lite`、`docker-compose.lite.yml`、`deploy/nginx-host-docmind-lite.conf.example`，统一绑定 `127.0.0.1:18082`）全套交付。
 - 后续可选：接入 Cloudflare Turnstile 无感人机校验、SMTP 邮件回执通知、配置 Docker Compose 或部署至云端演示环境。

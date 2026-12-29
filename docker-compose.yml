@@ -1,0 +1,70 @@
+# ---------------------------------------------------------------------------
+# DocMind AI — Multi-Service Coexistence Docker Compose
+#
+# Designed for servers already running other Docker services + host Nginx:
+# - Frontend binds ONLY to host loopback 127.0.0.1:18082 (no port 80/443 conflict)
+# - Backend exposes NO host ports (private docmind-net only)
+# - Isolated named volumes + memory cap + JSON log rotation
+# ---------------------------------------------------------------------------
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docmind-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: "3000"
+      HF_ENDPOINT: "${HF_ENDPOINT:-https://hf-mirror.com}"
+    volumes:
+      - docmind-faiss:/app/faiss_index
+      - docmind-data:/app/data
+      - docmind-hf-cache:/app/.cache/huggingface
+    networks:
+      - docmind-net
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: "/api"
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmmirror.com}"
+    container_name: docmind-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DOCMIND_PORT:-18082}:80"
+    networks:
+      - docmind-net
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  docmind-net:
+    name: docmind-net
+    driver: bridge
+
+volumes:
+  docmind-faiss:
+    name: docmind-faiss
+  docmind-data:
+    name: docmind-data
+  docmind-hf-cache:
+    name: docmind-hf-cache
+

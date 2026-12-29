@@ -1,0 +1,37 @@
+# DocMind AI Backend Dependencies — Lite (No torch / sentence-transformers)
+# Saves ~2.5GB disk and ~600MB+ RAM for 2C2G servers.
+# Uses cloud embeddings (e.g. free Gemini GOOGLE_API_KEY / OpenRouter) with
+# zero-dependency LocalHashEmbeddings + BM25 hybrid fallback.
+
+# Core Framework
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+python-multipart>=0.0.6
+sse-starlette>=1.8.0
+
+# LangChain Stack
+langchain>=0.1.0
+langchain-community>=0.0.10
+langchain-openai>=0.0.5
+langchain-core>=0.1.0
+langchain-text-splitters>=0.0.1
+
+# Vector Store
+faiss-cpu>=1.7.4
+
+# Document Processing (PDF / DOCX / Markdown / TXT / CSV)
+pypdf>=3.17.0
+python-docx>=1.1.0
+
+# Environment
+python-dotenv>=1.0.0
+
+# HTTP Client
+httpx>=0.26.0
+aiohttp>=3.9.0
+
+# Utilities
+tenacity>=8.2.0
+

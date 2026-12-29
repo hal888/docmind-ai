@@ -23,6 +23,7 @@ export interface ModelSelectorProps {
   value: string;
   onChange: (model: AIModel) => void;
   disabled?: boolean;
+  onModelsLoaded?: (models: AIModel[], defaultModel?: string) => void;
 }
 
 const providerColor: Record<string, string> = {
@@ -39,6 +40,7 @@ export function ModelSelector({
   value,
   onChange,
   disabled = false,
+  onModelsLoaded,
 }: ModelSelectorProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [models, setModels] = React.useState<AIModel[]>(AI_MODELS);
@@ -75,6 +77,10 @@ export function ModelSelector({
             }),
           );
           setModels(live);
+          onModelsLoaded?.(
+            live,
+            typeof data.default_model === "string" ? data.default_model : undefined,
+          );
         }
       } catch {
         /* keep static fallback */
@@ -83,7 +89,7 @@ export function ModelSelector({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onModelsLoaded]);
 
   React.useEffect(() => {
     const updateViewport = () => setIsMobileViewport(window.innerWidth < 640);

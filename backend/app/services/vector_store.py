@@ -46,6 +46,7 @@ class VectorStoreService:
         self._session_id = session_id.strip()
         self.vectorstore: FAISS | None = None
         self.embeddings: Embeddings | None = None
+        self._embedding_meta: dict[str, str] | None = None
 
         # 多文档元数据与全量分块缓存（支撑 BM25 与按文档删除/过滤）
         self._documents_meta: list[dict[str, Any]] = []
@@ -176,6 +177,27 @@ class VectorStoreService:
     def _chunks_file_path(self) -> str:
         return os.path.join(self._persist_path(), "chunks.json")
 
+    def _embedding_meta_file_path(self) -> str:
+        return os.path.join(self._persist_path(), "embedding_meta.json")
+
+    def _make_embeddings_from_meta(self, meta: dict[str, Any]) -> Embeddings | None:
+        provider_name = str(meta.get("provider", "")).strip()
+        model_name = str(meta.get("model", "")).strip()
+        if not provider_name:
+            return None
+        if provider_name == "local_hash":
+            return LocalHashEmbeddings()
+        if provider_name == "local_cpu":
+            return self._make_local_cpu_embeddings(
+                model_name or "sentence-transformers/all-MiniLM-L6-v2"
+            )
+        for provider, candidate_model in self._embedding_candidates():
+            if provider.name == provider_name and (
+                not model_name or candidate_model == model_name
+            ):
+                return self._make_embeddings(provider, model_name or candidate_model)
+        return None
+
     def _rebuild_bm25(self) -> None:
         """根据当前全量分块重建内存 BM25 索引。"""
         if self._all_chunks:
@@ -239,6 +261,37 @@ class VectorStoreService:
             return
 
         last_error: Exception | None = None
+        emb_meta_path = self._embedding_meta_file_path()
+        if os.path.exists(emb_meta_path):
+            try:
+                with open(emb_meta_path, "r", encoding="utf-8") as f:
+                    saved_meta = json.load(f)
+                if isinstance(saved_meta, dict):
+                    emb = self._make_embeddings_from_meta(saved_meta)
+                    if emb is not None:
+                        self.vectorstore = FAISS.load_local(
+                            path,
+                            emb,
+                            allow_dangerous_deserialization=True,
+                        )
+                        self.embeddings = emb
+                        self._embedding_meta = {
+                            "provider": str(saved_meta.get("provider", "")),
+                            "model": str(saved_meta.get("model", "")),
+                        }
+                        logger.info(
+                            "Loaded persisted FAISS index from %s using saved embedding meta (%s / %s)",
+                            path,
+                            self._embedding_meta["provider"],
+                            self._embedding_meta["model"],
+                        )
+                        return
+            except Exception as exc:
+                last_error = exc
+                logger.warning(
+                    "FAISS load with saved embedding_meta.json failed: %s", exc
+                )
+
         for provider, model in self._embedding_candidates():
             try:
                 emb = self._make_embeddings(provider, model)
@@ -304,6 +357,9 @@ class VectorStoreService:
             path = self._persist_path()
             os.makedirs(path, exist_ok=True)
             self.vectorstore.save_local(path)
+            if self._embedding_meta:
+                with open(self._embedding_meta_file_path(), "w", encoding="utf-8") as f:
+                    json.dump(self._embedding_meta, f, ensure_ascii=False, indent=2)
             logger.info("Saved FAISS index to %s", path)
         self._save_metadata_and_chunks()
 
@@ -318,6 +374,7 @@ class VectorStoreService:
             try:
                 emb = self._make_embeddings(provider, model)
                 vs = FAISS.from_documents(documents, emb)
+                self._embedding_meta = {"provider": provider.name, "model": model}
                 logger.info(
                     "Vector index built with embeddings: %s / %s",
                     provider.name,
@@ -339,6 +396,10 @@ class VectorStoreService:
                 "sentence-transformers/all-MiniLM-L6-v2"
             )
             vs = FAISS.from_documents(documents, emb)
+            self._embedding_meta = {
+                "provider": "local_cpu",
+                "model": "sentence-transformers/all-MiniLM-L6-v2",
+            }
             logger.info("Vector index built with local CPU embeddings (MiniLM)")
             return vs, emb
         except Exception as exc:
@@ -349,6 +410,10 @@ class VectorStoreService:
         try:
             emb = LocalHashEmbeddings()
             vs = FAISS.from_documents(documents, emb)
+            self._embedding_meta = {
+                "provider": "local_hash",
+                "model": "local_hash_384",
+            }
             logger.info("Vector index built with offline LocalHashEmbeddings fallback")
             return vs, emb
         except Exception as exc:
@@ -538,7 +603,20 @@ class VectorStoreService:
             return []
 
         fetch_k = max(k * 4, 16) if doc_ids else max(k * 2, 8)
-        raw_hits = self.vectorstore.similarity_search_with_score(query, k=fetch_k)
+        try:
+            raw_hits = self.vectorstore.similarity_search_with_score(query, k=fetch_k)
+        except Exception as exc:
+            if not self._all_chunks:
+                raise
+            logger.warning(
+                "FAISS vector search failed (%s); auto-rebuilding session index with active embeddings",
+                exc,
+            )
+            self.vectorstore, self.embeddings = self._build_faiss_with_fallback(
+                self._all_chunks
+            )
+            self.save_to_disk()
+            raw_hits = self.vectorstore.similarity_search_with_score(query, k=fetch_k)
 
         filtered: list[tuple[Document, float]] = []
         for doc, distance in raw_hits:

@@ -63,7 +63,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
-const DEFAULT_CHAT_MODEL_ID = "openai/gpt-oss-20b:free";
+const DEFAULT_CHAT_MODEL_ID = "deepseek-chat";
 
 export function ChatContainer() {
   const { t, locale } = useI18n();
@@ -79,6 +79,12 @@ export function ChatContainer() {
     );
     return AI_MODELS.some((m) => m.id === id) ? id : DEFAULT_CHAT_MODEL_ID;
   });
+  const hasExplicitModelPrefRef = React.useRef(
+    (() => {
+      const saved = loadPreference<string>(prefKeys.SELECTED_MODEL, "");
+      return Boolean(saved && saved !== "openai/gpt-oss-20b:free");
+    })(),
+  );
   const [includeSources, setIncludeSources] = React.useState(() =>
     loadPreference<boolean>(prefKeys.INCLUDE_SOURCES, true),
   );
@@ -167,9 +173,33 @@ export function ChatContainer() {
     void refreshDocuments(true);
   }, [refreshDocuments]);
 
+  const handleModelsLoaded = React.useCallback(
+    (liveModels: AIModel[], backendDefault?: string) => {
+      setSelectedModel((prev) => {
+        const isPrevAvailable = liveModels.some((m) => m.id === prev);
+        if (hasExplicitModelPrefRef.current && isPrevAvailable) {
+          return prev;
+        }
+        if (
+          backendDefault &&
+          liveModels.some((m) => m.id === backendDefault)
+        ) {
+          return backendDefault;
+        }
+        if (liveModels.some((m) => m.id === DEFAULT_CHAT_MODEL_ID)) {
+          return DEFAULT_CHAT_MODEL_ID;
+        }
+        return isPrevAvailable ? prev : liveModels[0]?.id ?? prev;
+      });
+    },
+    [],
+  );
+
   // -- 持久化用户偏好 --
   React.useEffect(() => {
-    savePreference(prefKeys.SELECTED_MODEL, selectedModel);
+    if (hasExplicitModelPrefRef.current) {
+      savePreference(prefKeys.SELECTED_MODEL, selectedModel);
+    }
   }, [selectedModel]);
   React.useEffect(() => {
     savePreference(prefKeys.INCLUDE_SOURCES, includeSources);
@@ -578,9 +608,11 @@ export function ChatContainer() {
             <ModelSelector
               value={selectedModel}
               onChange={(model: AIModel) => {
+                hasExplicitModelPrefRef.current = true;
                 setSelectedModel(model.id);
                 appToast.modelSelected(model);
               }}
+              onModelsLoaded={handleModelsLoaded}
               disabled={isLoading}
             />
           </div>
