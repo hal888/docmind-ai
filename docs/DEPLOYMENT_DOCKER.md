@@ -371,4 +371,78 @@ server {
 sudo nginx -t && sudo nginx -s reload
 ```
 
+---
+
+## 8. 本地 Mac 免密直连腾讯云服务器（SSH / SCP / rsync）
+
+配置好本地 SSH 公钥免密登录与别名后，无需再开腾讯云网页终端，可直接在本地命令行执行远程运维命令或一键上传 `frontend/dist`。
+
+### 8.1 生成本地 SSH 密钥（在本地 Mac 执行）
+
+```bash
+# 若已有 id_ed25519.pub 可直接复用；没有则生成一对（一路回车即可）
+ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519 -C "mac-to-tencent"
+```
+
+### 8.2 将公钥配置到腾讯云服务器（任选一种）
+
+- **方式 A（服务器支持密码登录，最快捷）**：
+  ```bash
+  ssh-copy-id -i ~/.ssh/id_ed25519.pub root@<服务器公网IP>
+  ```
+- **方式 B（在腾讯云网页终端手动写入）**：
+  先在本地执行 `cat ~/.ssh/id_ed25519.pub` 复制输出，再在服务器执行：
+  ```bash
+  mkdir -p ~/.ssh && chmod 700 ~/.ssh
+  echo "粘贴你的 ssh-ed25519 公钥内容" >> ~/.ssh/authorized_keys
+  chmod 600 ~/.ssh/authorized_keys
+  ```
+- **方式 C（复用腾讯云控制台下载的 `.pem` 私钥）**：
+  ```bash
+  chmod 400 ~/Downloads/你的密钥.pem
+  ```
+
+### 8.3 配置本地 `~/.ssh/config` 别名（推荐）
+
+编辑本地 Mac 的 `~/.ssh/config`（若不存在则新建）：
+
+```sshconfig
+Host tencent-us
+  HostName <服务器公网IP>
+  User root
+  Port 22
+  IdentityFile ~/.ssh/id_ed25519
+  ServerAliveInterval 60
+```
+
+> 若使用方式 C 的 `.pem` 文件，将 `IdentityFile` 改为 `~/Downloads/你的密钥.pem`；若服务器修改过 SSH 端口，同步修改 `Port`。
+
+### 8.4 常用直连与一键发布命令
+
+```bash
+# 1. 免密登录服务器交互终端
+ssh tencent-us
+
+# 2. 不进入终端，直接远程查看容器状态与资源
+ssh tencent-us "docker compose -f /opt/docmind-ai/docker-compose.lite.yml ps && free -h && df -h /"
+
+# 3. 本地打包前端并同步覆盖至服务器（推荐 rsync --delete，避免残留旧哈希文件）
+cd frontend
+VITE_API_BASE_URL=/api npm run build
+rsync -avz --delete dist/ tencent-us:/opt/docmind-ai/frontend/dist/
+# 或使用 scp：
+# scp -r dist tencent-us:/opt/docmind-ai/frontend/
+
+# 4. 远程一键拉取最新代码并重建轻量后端容器
+ssh tencent-us "cd /opt/docmind-ai && git pull && docker compose -f docker-compose.lite.yml up -d --build"
+
+# 5. 远程校验并重载宿主机 Nginx
+ssh tencent-us "sudo nginx -t && sudo nginx -s reload"
+```
+
+**常见排坑提醒**：
+1. 腾讯云安全组需放行入站 `22` 端口（或自定义 SSH 端口）。
+2. 若不使用别名而手动指定非 22 端口，`scp` 端口参数为**大写 `-P`**（例如 `scp -P 2222 -r dist root@<IP>:/opt/docmind-ai/frontend/`）。
+
+
 
