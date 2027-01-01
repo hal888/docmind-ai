@@ -2,41 +2,68 @@
 <html lang="zh-CN" data-scroll-behavior="smooth">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#11141a" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://docmind.ailongdev.cn/" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs Documentation Index"
+      href="https://docmind.ailongdev.cn/llms.txt"
+    />
+
+    <title>DocMind AI · 智析知识库 | 可嵌入防幻觉企业 AI 客服 &amp; 多文档 RAG 平台</title>
     <meta
       name="description"
-      content="DocMind AI / 智析知识库 — Enterprise Multi-Document RAG Knowledge Base with BM25 + FAISS Hybrid Retrieval, Visual Source Citations, 7-Agent Pipeline Trace, and Bilingual UI."
+      content="DocMind AI（智析知识库）是企业级多文档混合检索 RAG 知识库与 1 行代码可嵌入 AI 客服平台：支持 PDF/DOCX/MD/TXT/CSV、BM25+FAISS 原文溯源、低置信度防幻觉转人工、多模型费用透明监控及飞书/企微/Slack/Telegram/WhatsApp 工单通知。"
     />
     <meta
       name="keywords"
-      content="DocMind AI, 智析知识库, RAG, Hybrid Search, BM25, FAISS, FastAPI, React, TypeScript, Multi-Document Knowledge Base, AI Assistant"
+      content="DocMind AI, 智析知识库, AI客服, 嵌入式AI客服, 多文档RAG知识库, 防幻觉AI客服, 原文溯源, BM25, FAISS, Embeddable AI Support Widget, Shopify AI Chatbot, Anti-Hallucination RAG"
     />
-    <meta name="author" content="hal888" />
-    <meta name="creator" content="hal888" />
+    <meta name="author" content="DocMind AI" />
     <meta name="application-name" content="DocMind AI" />
-    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
 
-    <!-- Open Graph -->
+    <!-- Open Graph (微信 / Slack / LinkedIn / Facebook 分享卡片) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DocMind AI · 智析知识库" />
+    <meta property="og:url" content="https://docmind.ailongdev.cn/" />
     <meta
       property="og:title"
-      content="DocMind AI / 智析知识库 — Multi-Document Hybrid RAG Platform"
+      content="DocMind AI · 智析知识库 | 可嵌入防幻觉企业 AI 客服 &amp; 多文档 RAG"
     />
     <meta
       property="og:description"
-      content="Upload PDF, DOCX, Markdown, and TXT files to build a session-isolated hybrid search knowledge base with visual citations and 7-agent pipeline tracing."
+      content="上传 PDF/DOCX/MD/TXT/CSV 立即构建可溯源 AI 知识库，1 行代码嵌入任意网站，支持低置信度防幻觉转人工与飞书/企微/Slack/Telegram/WhatsApp 工单通知。"
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="DocMind AI" />
+    <meta
+      property="og:image"
+      content="https://docmind.ailongdev.cn/og-image.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
 
-    <!-- Critical asset preloads -->
-    <link
-      rel="preload"
-      href="/bg-images/bg-57.avif"
-      as="image"
-      type="image/avif"
-      fetchpriority="high"
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="DocMind AI — Embeddable Anti-Hallucination RAG AI Support"
     />
+    <meta
+      name="twitter:description"
+      content="Multi-document hybrid RAG (BM25 + FAISS) with verifiable source citations, 1-line widget embed, token/USD cost tracking, and human handoff webhooks."
+    />
+    <meta
+      name="twitter:image"
+      content="https://docmind.ailongdev.cn/og-image.png"
+    />
+
+    <!-- Critical asset preload -->
     <link rel="preload" href="/logo.svg" as="image" type="image/svg+xml" />
 
     <!-- Google Fonts - Inter -->
@@ -52,10 +79,116 @@
       rel="stylesheet"
     />
 
-    <title>DocMind AI · 智析知识库 | Multi-Document Hybrid RAG Platform</title>
+    <!-- 结构化数据（JSON-LD）：帮助传统搜索引擎与生成式 AI 引擎（GEO）精准理解与引用产品 -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://docmind.ailongdev.cn/#website",
+            "url": "https://docmind.ailongdev.cn/",
+            "name": "DocMind AI · 智析知识库",
+            "alternateName": "DocMind AI",
+            "inLanguage": ["zh-CN", "en-US"],
+            "description": "Enterprise Multi-Document Hybrid RAG Knowledge Base and 1-Line Embeddable AI Customer Support Platform."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://docmind.ailongdev.cn/#software",
+            "name": "DocMind AI (智析知识库)",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "url": "https://docmind.ailongdev.cn/",
+            "image": "https://docmind.ailongdev.cn/og-image.png",
+            "inLanguage": ["zh-CN", "en-US"],
+            "description": "Embeddable multi-document RAG AI customer support platform featuring BM25 + FAISS hybrid retrieval, verifiable page/row source citations, anti-hallucination guardrails, multi-model cost tracking, and human handoff webhooks.",
+            "featureList": [
+              "Multi-format Knowledge Base (PDF, DOCX, Markdown, TXT, Product FAQ CSV)",
+              "Hybrid Retrieval (BM25 + FAISS RRF) with 7-Agent Traceable Pipeline",
+              "Verifiable Expandable Source Citations (Document Name, Page/Row & Full Excerpt)",
+              "Anti-Hallucination Low-Confidence Guardrail with Automatic Human Handoff",
+              "1-Line Embeddable Floating Support Widget (widget.js)",
+              "Multi-Model Switching (DeepSeek, OpenRouter, Claude, OpenAI, Groq, Gemini) & Per-Answer USD Cost Tracking",
+              "Human Handoff Tickets with Feishu, WeCom, Slack, Telegram & WhatsApp Webhook Alerts"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "description": "Free live interactive demo available online"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://docmind.ailongdev.cn/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "DocMind AI 如何防止 AI 客服出现幻觉、乱承诺退换货政策？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "DocMind AI 采用检索相似度阈值守门（默认 0.25）与严格溯源约束：当上传的知识库中未命中相关依据时，系统直接跳过大模型调用（零费用），拒绝胡编乱造，并自动弹出转人工工单入口。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I embed DocMind AI support widget into Shopify or my website?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Configure your brand title and accent color in the Widget Studio at https://docmind.ailongdev.cn/dashboard, then paste the 1-line script tag <script src=\"https://docmind.ailongdev.cn/widget.js\"></script> before the closing body tag on any website."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持哪些文档格式和通知渠道？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "知识库支持 PDF、DOCX、Markdown、TXT 及商品 FAQ CSV；转人工工单支持飞书（含 HMAC 签名校验）、企业微信、Slack、Telegram 与 WhatsApp Business Cloud API 通知，并内置零配置仿真卡片预览。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which LLM models and cost controls are supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "DocMind AI supports DeepSeek, OpenRouter, Claude, OpenAI, Groq, Gemini, and Hugging Face with per-answer token/USD cost telemetry, per-IP daily quotas, global daily USD budget circuit breakers, and 80% budget webhook alerts."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+
+    <!-- 无 JS 爬虫与 AI 检索抓取的语义化摘要（不影响正常浏览器渲染） -->
+    <noscript>
+      <main style="max-width: 820px; margin: 40px auto; padding: 0 20px; font-family: system-ui, sans-serif; color: #e2e8f0; background: #11141a;">
+        <h1>DocMind AI · 智析知识库 — 可嵌入防幻觉企业 AI 客服 &amp; 多文档 RAG 平台</h1>
+        <p>
+          DocMind AI is an enterprise-ready multi-document RAG knowledge base and 1-line embeddable AI customer support platform supporting PDF, DOCX, Markdown, TXT, and product FAQ CSV files with BM25 + FAISS hybrid search, verifiable source citations, anti-hallucination guardrails, multi-model cost tracking, and human handoff webhooks.
+        </p>
+        <h2>核心功能 / Core Features</h2>
+        <ul>
+          <li>多源知识库：支持 PDF、Word (.docx)、Markdown、TXT 与商品 FAQ CSV，会话级索引隔离。</li>
+          <li>混合检索与原文溯源：BM25 + FAISS RRF 融合排序，回答附带可展开原文片段与页码/行号。</li>
+          <li>防幻觉兜底与转人工：低置信度自动拒答（零费用）并引导提交工单，推送至飞书、企业微信、Slack、Telegram 或 WhatsApp。</li>
+          <li>1 行代码嵌入网站：通过 widget.js 快速嵌入 Shopify、WordPress 或任意独立站。</li>
+          <li>多模型切换与成本透明：支持 DeepSeek / OpenRouter / Claude / OpenAI / Groq / Gemini，展示单次 Token 与美元估算费用。</li>
+        </ul>
+        <p>
+          在线体验：<a href="https://docmind.ailongdev.cn/">首页演示</a> |
+          <a href="https://docmind.ailongdev.cn/chat">多文档知识库问答</a> |
+          <a href="https://docmind.ailongdev.cn/dashboard">运营监控与挂件配置</a> |
+          <a href="https://docmind.ailongdev.cn/about">技术架构说明</a> |
+          <a href="https://docmind.ailongdev.cn/llms.txt">LLMs.txt</a>
+        </p>
+      </main>
+    </noscript>
+
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

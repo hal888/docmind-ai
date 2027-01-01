@@ -1,0 +1,22 @@
+# DocMind AI (智析知识库)
+
+> Enterprise-ready, embeddable multi-document RAG AI customer support & knowledge base platform with BM25 + FAISS hybrid retrieval, verifiable source citations, anti-hallucination guardrails, multi-model cost tracking, and 1-line website widget integration.
+
+- Official Website: https://docmind.ailongdev.cn/
+- Full Technical & Product Documentation for LLMs: https://docmind.ailongdev.cn/llms-full.txt
+- Languages Supported: Bilingual Chinese (zh-CN) and English (en-US)
+
+## Core Pages
+
+- [Home & Live E-Commerce AI Support Demo](https://docmind.ailongdev.cn/): Interactive DTC store demo (AURA Audio) with a live floating AI support widget, preset English/Chinese knowledge bases, and 1-click trial prompts.
+- [Multi-Document RAG Knowledge Base Chat](https://docmind.ailongdev.cn/chat): Upload PDF, DOCX, Markdown, TXT, and product FAQ CSV files; run BM25 + FAISS RRF hybrid search with expandable page/row-level source citations and 7-agent pipeline tracing.
+- [Operations Console & Widget Studio](https://docmind.ailongdev.cn/dashboard): Real-time AI resolution rate, token & USD cost analytics, human handoff ticket management, 1-line `<script>` embed generator, and Feishu / WeCom / Slack / Telegram / WhatsApp webhook notifications.
+- [Architecture & Technical Overview](https://docmind.ailongdev.cn/about): Deep dive into the 7-agent RAG pipeline, anti-hallucination similarity guardrails, session isolation, and multi-provider LLM failover.
+
+## Key Differentiators
+
+1. **Verifiable Source Citations**: Every answer cites exact document names, page numbers or CSV row numbers, and expandable full original excerpts.
+2. **Anti-Hallucination Guardrail**: Retrieval similarity threshold (default 0.25) blocks ungrounded fabrication, skips LLM calls at zero cost, and guides users to human handoff.
+3. **1-Line Embeddable Widget**: Drop `<script src="https://docmind.ailongdev.cn/widget.js"></script>` into Shopify, WordPress, or any website to launch a floating AI support bubble.
+4. **Multi-Model & Transparent Cost Control**: Supports DeepSeek, OpenRouter, OpenAI, Claude, Groq, Gemini, and Hugging Face with per-answer token/USD tracking and daily budget circuit breakers.
+5. **Human Handoff Closed Loop**: Collects customer email and question, creates tracked tickets in SQLite, and pushes instant alerts to Feishu, WeCom, Slack, Telegram, or WhatsApp.

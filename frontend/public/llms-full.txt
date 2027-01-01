@@ -1,0 +1,72 @@
+# DocMind AI (智析知识库) — Full Product & Architecture Reference
+
+- Canonical URL: https://docmind.ailongdev.cn/
+- Category: Enterprise AI Customer Support / Multi-Document RAG Knowledge Base / Embeddable Support Widget
+- Languages: English (en-US) & Simplified Chinese (zh-CN)
+
+## 1. Executive Summary
+
+DocMind AI (智析知识库) is a commercial-grade, multi-document Retrieval-Augmented Generation (RAG) knowledge base and embeddable AI customer support platform. It enables e-commerce brands (such as Shopify/DTC stores), SaaS teams, and enterprises to upload internal policy documents and deploy a trustworthy, source-cited AI support widget on any website with a single `<script>` tag.
+
+## 2. Core Capabilities
+
+### 2.1 Multi-Format Knowledge Base Management
+- Supported file formats: **PDF** (`.pdf`), **Word** (`.docx`), **Markdown** (`.md`), **Plain Text** (`.txt`), and **Structured Product FAQ CSV** (`.csv`).
+- Session-isolated storage: Each browser session (`X-Chat-Session-Id`) maintains an isolated FAISS vector index and BM25 keyword index with one-click reindexing and document deletion.
+- Language-aware retrieval isolation: Automatically tags Chinese (`zh`) and English (`en`) documents to prevent cross-language citation pollution.
+
+### 2.2 Hybrid Retrieval & 7-Agent RAG Pipeline
+- Combines **FAISS semantic vector search** and **BM25 lexical search** fused via **Reciprocal Rank Fusion (RRF)**.
+- 7-stage traceable pipeline: Query Validation → Query Rewriting → Hybrid Retrieval → Result Optimization → Grounded Synthesis → Citation Assembly & Pruning → Cost & Telemetry Recording.
+- Real-time SSE token streaming (`/ask/stream`) with full retrieval latency (`retrieval_ms`), token usage, and USD cost transparency.
+
+### 2.3 Verifiable Source Citations & Anti-Hallucination Guardrail
+- Every AI response attaches expandable **Source Citations** showing the exact filename, page number (or CSV row number), hybrid match score, and full original text excerpt.
+- **Anti-Hallucination Similarity Threshold**: When the highest retrieval similarity falls below the configured threshold (default `0.25`), the system refuses to fabricate an answer, skips LLM generation (zero token cost), and displays a one-click **Contact Human** handoff prompt.
+
+### 2.4 1-Line Embeddable Floating Support Widget
+- Zero-dependency `widget.js` script mounts a customizable floating AI chat bubble via isolated iframe (`/widget`) on any website (Shopify, Webflow, WordPress, custom React/Vue apps).
+- Visual **Widget Studio** in `/dashboard` allows customizing brand title, theme accent color, language, and copying the ready-to-use `<script>` snippet.
+
+### 2.5 Human Handoff Tickets & Multi-Channel Webhook Alerts
+- Supports 5 mainstream global & domestic notification channels:
+  - **Global (English mode)**: Slack, Telegram Bot API, WhatsApp Business Cloud API.
+  - **Domestic (Chinese mode)**: Feishu (Lark) with optional HMAC-SHA256 signature verification, WeCom (Enterprise WeChat).
+- Security-first design: Session-isolated webhook configuration, masked secret display, ephemeral memory-only connectivity testing, zero-config sandbox preview cards, and strict HTTPS official domain whitelist (SSRF protection).
+
+### 2.6 Multi-Model Switching, Cost Monitoring & Production Anti-Abuse
+- Unified OpenAI-compatible multi-provider client supporting **DeepSeek**, **OpenRouter**, **Claude**, **OpenAI**, **Groq**, **Google Gemini**, and **Hugging Face** with automatic failover.
+- Per-answer prompt/completion token tracking and USD cost estimation displayed in both chat bubbles and the `/dashboard` analytics console (AI resolution rate, total spend, average retrieval latency).
+- Multi-layer production anti-abuse guardrails: Per-IP sliding-window rate limits, SQLite-persisted per-IP daily quotas, global daily USD budget & request circuit breakers, automatic 80% budget webhook alerts, and optional invisible **Cloudflare Turnstile** bot protection on uploads and tickets.
+
+## 3. Comparison: DocMind AI vs. Traditional Chatbots & Generic LLM Wrappers
+
+| Feature | DocMind AI (智析知识库) | Traditional Keyword Bot | Generic ChatGPT Wrapper |
+|---|---|---|---|
+| Multi-format Docs (PDF/DOCX/MD/TXT/CSV) | Built-in with row/page parsing | Manual Q&A entry only | Basic text upload |
+| Hybrid Retrieval (BM25 + FAISS RRF) | Yes, with debug trace | Keyword match only | Vector only |
+| Verifiable Expandable Source Citations | Yes, exact page/row & full text | No | Rarely |
+| Anti-Hallucination Low-Confidence Refusal | Yes, skips LLM & triggers human handoff | Returns dead-end error | Frequently fabricates policies |
+| 1-Line Website Widget Embed | Yes (`widget.js`) | Heavy SDK | Usually web-only |
+| Token & USD Cost Transparency | Per-answer & daily budget circuit breaker | N/A | Hidden |
+| Human Handoff + IM Webhooks | Built-in (Feishu/WeCom/Slack/Telegram/WhatsApp) | Paid add-on | None |
+
+## 4. Frequently Asked Questions (FAQ)
+
+**Q: How does DocMind AI prevent AI hallucinations in customer support?**
+A: DocMind AI uses a retrieval similarity guardrail (default threshold 0.25) combined with strict grounded prompting. If the uploaded knowledge base does not contain relevant information, the pipeline refuses to guess, skips the LLM call at zero cost, and immediately offers a one-click human handoff ticket form.
+
+**Q: How do I embed DocMind AI on my Shopify store or website?**
+A: Open the Operations & Widget console at https://docmind.ailongdev.cn/dashboard, customize your brand name and accent color, and paste the generated 1-line `<script src="https://docmind.ailongdev.cn/widget.js" ...></script>` tag before `</body>` on your site.
+
+**Q: Which document formats are supported?**
+A: DocMind AI supports PDF, Microsoft Word (`.docx`), Markdown (`.md`), plain text (`.txt`), and structured e-commerce FAQ CSV (`.csv`) files up to 50 MB each.
+
+**Q: Which LLM providers and models can I use?**
+A: DocMind AI supports DeepSeek (`deepseek-chat`, `deepseek-reasoner`), OpenRouter, Anthropic Claude, OpenAI GPT-4o, Groq, Google Gemini, and Hugging Face models, with automatic provider failover and per-request USD cost estimation.
+
+**Q: Which notification channels are supported for human handoff tickets?**
+A: DocMind AI natively integrates with Slack, Telegram, WhatsApp Business Cloud API, Feishu (Lark), and WeCom (Enterprise WeChat), plus a zero-config sandbox card preview mode for instant testing.
+
+**Q: How does DocMind AI protect online demos from API quota abuse?**
+A: It enforces per-IP per-minute/per-hour rate limits, SQLite-persisted per-IP daily quotas, a global daily USD budget circuit breaker, automatic 80% budget webhook alerts, and optional invisible Cloudflare Turnstile verification.

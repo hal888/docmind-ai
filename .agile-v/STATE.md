@@ -27,6 +27,10 @@
   - `backend/app/config.py` 与 `.env.example` 新增 `DAILY_BUDGET_USD`、`DAILY_MAX_ASK_GLOBAL`、`DAILY_ASK_LIMIT_PER_IP`、`DAILY_UPLOAD_LIMIT_PER_IP`、`MAX_DOCUMENTS_PER_SESSION`、`BUDGET_ALERT_THRESHOLD=0.8`、`TURNSTILE_SECRET_KEY` 及每小时频控项。
   - `backend/app/services/turnstile.py` + `frontend/src/lib/turnstile.ts` + `frontend/src/lib/api.ts`：接入按需启用的 Cloudflare Turnstile 无感人机校验（`POST /upload` 与 `POST /tickets`），未配置密钥时自动降级放行，不影响本地开发。
   - `backend/app/services/support_store.py` + `webhook_notifier.py` + `routes/chat.py`：新增 `ip_daily_quotas` 与 `daily_alerts` 持久化表；当日费用或总问答达到预算 80% 时，后台守护线程自动复用全局飞书 / Telegram / 企微 / Slack / WhatsApp Webhook 发送预警（按 UTC 日自动去重，每天只发一次）。
+- SEO + GEO 底座落地（正式域名 `https://docmind.ailongdev.cn/`）：
+  - 新增 `frontend/public/robots.txt`（放行搜索爬虫及 GPTBot/OAI-SearchBot/ClaudeBot/PerplexityBot/Google-Extended，屏蔽 `/widget` 与 `/api-status`）、`sitemap.xml`、`llms.txt`、`llms-full.txt` 与 `1200×630` 品牌 `og-image.png`。
+  - 改造 `frontend/index.html`：移除失效 `/bg-images/bg-57.avif` preload，补齐 Canonical、Open Graph / Twitter Card、3 组 JSON-LD Schema（`WebSite` / `SoftwareApplication` / `FAQPage`）与 `<noscript>` 语义化摘要。
+  - 新增 `frontend/src/hooks/use-page-meta.ts` 并在 `App.tsx` 挂载 `RouteMetaManager`，实现全站路由级中英动态 `<title>` / `description` / `canonical` 与 `/widget`、`/api-status` 自动 `noindex`。
 - UI/交互升级完成：
   - `widget.js` 支持 `show()`/`hide()` 路由级显隐与开合态图标切换，离开 `/` 不再遮挡其他页面；`/widget` 移除底部输入框下方快捷问题按钮以保持输入区简洁。
   - 新增 `FormattedMessage` 轻量安全 Markdown 渲染器，`/chat` 与 `/widget` 回答气泡优雅呈现加粗/列表/行内代码。

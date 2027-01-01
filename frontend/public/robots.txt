@@ -1,0 +1,40 @@
+# DocMind AI / 智析知识库 - Robots & AI Crawler Policy
+# Domain: https://docmind.ailongdev.cn/
+
+User-agent: *
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+# 明确放行主流生成式 AI 搜索引擎爬虫（GEO 优化）
+User-agent: GPTBot
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+User-agent: Bytespider
+Allow: /
+Disallow: /widget
+Disallow: /api-status
+
+Sitemap: https://docmind.ailongdev.cn/sitemap.xml

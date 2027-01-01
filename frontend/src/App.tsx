@@ -17,6 +17,7 @@ import { Sentry } from "@/lib/sentry";
 import { ChatProvider } from "@/context/chat-context";
 import { LanguageProvider } from "@/i18n";
 import { ScrollToTop } from "@/components/layout/scroll-to-top";
+import { usePageMeta } from "@/hooks/use-page-meta";
 import { HomePage } from "@/pages/home";
 import { ChatPage } from "@/pages/chat";
 import { DashboardPage } from "@/pages/dashboard";
@@ -46,11 +47,18 @@ function AppFallback() {
   );
 }
 
+/** 全局路由级 SEO / GEO Meta 同步组件（无渲染 DOM） */
+function RouteMetaManager() {
+  usePageMeta();
+  return null;
+}
+
 function App() {
   return (
     <Sentry.ErrorBoundary fallback={<AppFallback />} showDialog>
       <LanguageProvider>
         <BrowserRouter>
+          <RouteMetaManager />
           <TooltipProvider delayDuration={350}>
             <Toaster />
             <ScrollToTop />
